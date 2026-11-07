@@ -9,17 +9,17 @@ public class ExpenseCategoryDto {
     private String color;
     private String icon;
     private double budgetLimit;
-    private boolean isDefault;
+    private Boolean isDefault = false;
 
     public ExpenseCategoryDto() {}
 
-    public ExpenseCategoryDto(String id, String name, String color, String icon, double budgetLimit, boolean isDefault) {
+    public ExpenseCategoryDto(String id, String name, String color, String icon, double budgetLimit, Boolean isDefault) {
         this.id = id;
         this.name = name;
         this.color = color;
         this.icon = icon;
         this.budgetLimit = budgetLimit;
-        this.isDefault = isDefault;
+        this.isDefault = isDefault != null ? isDefault : false;
     }
 
     public String getId() {
@@ -62,11 +62,11 @@ public class ExpenseCategoryDto {
         this.budgetLimit = budgetLimit;
     }
 
-    public boolean isDefault() {
-        return isDefault;
+    public Boolean isDefault() {
+        return isDefault != null ? isDefault : false;
     }
 
-    public void setDefault(boolean aDefault) {
-        isDefault = aDefault;
+    public void setDefault(Boolean aDefault) {
+        isDefault = (aDefault != null) ? aDefault : false;
     }
 }

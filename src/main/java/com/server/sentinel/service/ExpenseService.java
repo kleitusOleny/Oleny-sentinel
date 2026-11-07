@@ -210,20 +210,36 @@ public class ExpenseService {
 
     @Transactional
     public ExpenseCategoryDto saveCategory(ExpenseCategoryDto dto) {
-        if (dto.getId() == null || dto.getId().trim().isEmpty()) {
-            dto.setId("cat_" + UUID.randomUUID().toString().substring(0, 8));
-        }
-        if (dto.getColor() == null || dto.getColor().trim().isEmpty()) {
-            dto.setColor("#6366f1");
-        }
-        if (dto.getIcon() == null || dto.getIcon().trim().isEmpty()) {
-            dto.setIcon("tag");
+        String catId = dto.getId();
+        if (catId == null || catId.trim().isEmpty()) {
+            catId = "cat_" + UUID.randomUUID().toString().substring(0, 8);
         }
 
-        ExpenseCategoryEntity entity = toCategoryEntity(dto);
+        ExpenseCategoryEntity entity = categoryRepository.findById(catId).orElse(new ExpenseCategoryEntity());
+        entity.setId(catId);
+        if (dto.getName() != null && !dto.getName().trim().isEmpty()) {
+            entity.setName(dto.getName().trim());
+        } else if (entity.getName() == null) {
+            entity.setName("Danh mục mới");
+        }
+        entity.setBudgetLimit(dto.getBudgetLimit());
+        if (dto.getColor() != null && !dto.getColor().trim().isEmpty()) {
+            entity.setColor(dto.getColor());
+        } else if (entity.getColor() == null) {
+            entity.setColor("#6366f1");
+        }
+        if (dto.getIcon() != null && !dto.getIcon().trim().isEmpty()) {
+            entity.setIcon(dto.getIcon());
+        } else if (entity.getIcon() == null) {
+            entity.setIcon("tag");
+        }
+        if (dto.isDefault() != null) {
+            entity.setDefault(dto.isDefault());
+        }
+
         categoryRepository.save(entity);
         backupCategoriesToJson();
-        return dto;
+        return toCategoryDto(entity);
     }
 
     @Transactional

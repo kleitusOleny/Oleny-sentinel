@@ -353,19 +353,40 @@
 
 	// Edit Budget Limit for category
 	function openEditBudgetModal(cat: ExpenseCategory | CategoryProgress) {
-		editingCategory = categories.find((c) => c.id === cat.categoryId) || (cat as ExpenseCategory);
+		const catId = (cat as any).categoryId || (cat as any).id;
+		const found = categories.find((c) => c.id === catId);
+		editingCategory = found || {
+			id: catId,
+			name: cat.name,
+			budgetLimit: cat.budgetLimit,
+			color: cat.color || '#6366f1',
+			icon: cat.icon || 'tag',
+			isDefault: false
+		};
 		budgetEditLimit = cat.budgetLimit;
 		showBudgetModal = true;
 	}
 
 	async function saveBudgetLimit() {
 		if (!editingCategory) return;
+		const catId = editingCategory.id || (editingCategory as any).categoryId;
+		if (!catId) {
+			showToast('Không tìm thấy ID danh mục', 'error');
+			return;
+		}
 		try {
-			const updated = { ...editingCategory, budgetLimit: budgetEditLimit };
-			const res = await fetch(`${apiBase}/expenses/categories/${editingCategory.id}`, {
+			const payload = {
+				id: catId,
+				name: editingCategory.name,
+				budgetLimit: Number(budgetEditLimit),
+				color: editingCategory.color || '#6366f1',
+				icon: editingCategory.icon || 'tag',
+				isDefault: Boolean(editingCategory.isDefault)
+			};
+			const res = await fetch(`${apiBase}/expenses/categories/${encodeURIComponent(catId)}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(updated)
+				body: JSON.stringify(payload)
 			});
 			const data = await res.json();
 			if (!res.ok || data.status === 'error') {
@@ -392,14 +413,16 @@
 		showCategoryManageModal = true;
 	}
 
-	function openEditCategoryModal(cat: ExpenseCategory) {
+	function openEditCategoryModal(cat: ExpenseCategory | CategoryProgress) {
+		const catId = (cat as any).categoryId || (cat as any).id;
+		const existing = categories.find((c) => c.id === catId) || cat;
 		isEditingCategoryItem = true;
 		categoryForm = {
-			id: cat.id,
-			name: cat.name,
-			budgetLimit: cat.budgetLimit,
-			color: cat.color || '#6366f1',
-			icon: cat.icon || 'tag'
+			id: catId,
+			name: existing.name,
+			budgetLimit: existing.budgetLimit,
+			color: existing.color || '#6366f1',
+			icon: existing.icon || 'tag'
 		};
 		showCategoryManageModal = true;
 	}
@@ -411,11 +434,28 @@
 		}
 
 		try {
-			const res = await fetch(`${apiBase}/expenses/categories`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(categoryForm)
-			});
+			const payload = {
+				id: categoryForm.id || undefined,
+				name: categoryForm.name.trim(),
+				budgetLimit: Number(categoryForm.budgetLimit) || 0,
+				color: categoryForm.color || '#6366f1',
+				icon: categoryForm.icon || 'tag',
+				isDefault: false
+			};
+			let res: Response;
+			if (isEditingCategoryItem && categoryForm.id) {
+				res = await fetch(`${apiBase}/expenses/categories/${encodeURIComponent(categoryForm.id)}`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				});
+			} else {
+				res = await fetch(`${apiBase}/expenses/categories`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				});
+			}
 			const data = await res.json();
 			if (!res.ok || data.status === 'error') {
 				throw new Error(data.message || 'Lỗi khi lưu danh mục');
@@ -869,17 +909,31 @@
 									</div>
 								</div>
 
-								<!-- Edit Budget Button -->
-								<button
-									onclick={() => openEditBudgetModal(cat)}
-									class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-indigo-300 hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 transition"
-									title="Chỉnh sửa hạn mức mục này"
-								>
-									<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-									</svg>
-									<span>Sửa hạn mức</span>
-								</button>
+								<div class="flex items-center gap-1">
+									<!-- Edit Full Category (Name, Color, Limit) -->
+									<button
+										onclick={() => openEditCategoryModal(cat)}
+										class="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-indigo-300 hover:bg-indigo-500/10 border border-transparent hover:border-indigo-500/20 transition"
+										title="Sửa tên danh mục, màu sắc, hạn mức"
+									>
+										<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+											<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+										</svg>
+										<span>Sửa mục</span>
+									</button>
+
+									<!-- Quick Edit Budget Button -->
+									<button
+										onclick={() => openEditBudgetModal(cat)}
+										class="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-emerald-300 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition"
+										title="Chỉnh sửa nhanh hạn mức mục này"
+									>
+										<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+											<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+										</svg>
+										<span>Hạn mức</span>
+									</button>
+								</div>
 							</div>
 
 							<!-- Amount info -->
@@ -1546,21 +1600,40 @@
 				</div>
 			</div>
 
-			<div class="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800">
-				<button
-					type="button"
-					onclick={() => (showCategoryManageModal = false)}
-					class="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800"
-				>
-					Hủy
-				</button>
-				<button
-					type="button"
-					onclick={saveCategoryItem}
-					class="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950/40"
-				>
-					Lưu danh mục
-				</button>
+			<div class="flex items-center justify-between pt-3 border-t border-zinc-800">
+				<div>
+					{#if isEditingCategoryItem && categoryForm.id}
+						<button
+							type="button"
+							onclick={() => {
+								if (categoryForm.id) {
+									showCategoryManageModal = false;
+									deleteCategory(categoryForm.id);
+								}
+							}}
+							class="px-3 py-1.5 rounded-xl text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/20 transition"
+						>
+							Xóa mục
+						</button>
+					{/if}
+				</div>
+
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						onclick={() => (showCategoryManageModal = false)}
+						class="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800"
+					>
+						Hủy
+					</button>
+					<button
+						type="button"
+						onclick={saveCategoryItem}
+						class="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950/40"
+					>
+						{isEditingCategoryItem ? 'Lưu thay đổi' : 'Tạo danh mục'}
+					</button>
+				</div>
 			</div>
 		</div>
 	</div>

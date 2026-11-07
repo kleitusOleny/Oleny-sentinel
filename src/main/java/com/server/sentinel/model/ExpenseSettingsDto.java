@@ -8,10 +8,10 @@ public class ExpenseSettingsDto {
     private String emailPassword;
     private String imapHost;
     private int imapPort;
-    private boolean imapSsl;
+    private Boolean imapSsl = true;
     private String senderFilter;
     private String subjectFilter;
-    private boolean autoSyncEnabled;
+    private Boolean autoSyncEnabled = false;
     private int syncIntervalMinutes;
     private String lastSyncTime;
     private String lastSyncStatus; // "SUCCESS", "ERROR", "NONE"
@@ -62,12 +62,12 @@ public class ExpenseSettingsDto {
         this.imapPort = imapPort;
     }
 
-    public boolean isImapSsl() {
-        return imapSsl;
+    public Boolean isImapSsl() {
+        return imapSsl != null ? imapSsl : true;
     }
 
-    public void setImapSsl(boolean imapSsl) {
-        this.imapSsl = imapSsl;
+    public void setImapSsl(Boolean imapSsl) {
+        this.imapSsl = (imapSsl != null) ? imapSsl : true;
     }
 
     public String getSenderFilter() {
@@ -86,12 +86,12 @@ public class ExpenseSettingsDto {
         this.subjectFilter = subjectFilter;
     }
 
-    public boolean isAutoSyncEnabled() {
-        return autoSyncEnabled;
+    public Boolean isAutoSyncEnabled() {
+        return autoSyncEnabled != null ? autoSyncEnabled : false;
     }
 
-    public void setAutoSyncEnabled(boolean autoSyncEnabled) {
-        this.autoSyncEnabled = autoSyncEnabled;
+    public void setAutoSyncEnabled(Boolean autoSyncEnabled) {
+        this.autoSyncEnabled = (autoSyncEnabled != null) ? autoSyncEnabled : false;
     }
 
     public int getSyncIntervalMinutes() {

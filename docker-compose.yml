@@ -5,6 +5,7 @@ services:
     image: mysql:8.0
     container_name: server-sentinel-mysql
     restart: unless-stopped
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
     ports:
       - "3306:3306"
     environment:
@@ -30,7 +31,7 @@ services:
     environment:
       - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL}
       - ALLOWED_AUTO_HEAL_CONTAINERS=${ALLOWED_AUTO_HEAL_CONTAINERS}
-      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/server_sentinel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/server_sentinel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&characterSetResults=UTF-8
       - SPRING_DATASOURCE_USERNAME=sentinel
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-sentinel_secret}
     volumes:
