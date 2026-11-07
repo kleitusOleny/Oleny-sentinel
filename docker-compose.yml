@@ -1,6 +1,26 @@
 version: '3.8'
 
 services:
+  mysql:
+    image: mysql:8.0
+    container_name: server-sentinel-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_DATABASE: server_sentinel
+      MYSQL_USER: sentinel
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-sentinel_secret}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-sentinel_root_secret}
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./config/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD:-sentinel_root_secret}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   sentinel:
     build: .
     container_name: server-sentinel
@@ -10,10 +30,16 @@ services:
     environment:
       - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL}
       - ALLOWED_AUTO_HEAL_CONTAINERS=${ALLOWED_AUTO_HEAL_CONTAINERS}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/server_sentinel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=sentinel
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-sentinel_secret}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./config:/app/config
       - ./data/storage:/app/data/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
 
   frontend:
     build:

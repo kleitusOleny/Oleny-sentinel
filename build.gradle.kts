@@ -37,6 +37,13 @@ dependencies {
 
     // RAR archive extraction
     implementation("com.github.junrar:junrar:7.5.5")
+
+    // Java Mail for reading MB Bank emails
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+
+    // Spring Data JPA & MySQL Driver
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    runtimeOnly("com.mysql:mysql-connector-j")
 }
 
 tasks.withType<Test> {

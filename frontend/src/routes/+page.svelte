@@ -16,6 +16,7 @@
 	import HomeTab from '$lib/components/HomeTab.svelte';
 	import TerminalTab from '$lib/components/TerminalTab.svelte';
 	import CalendarTab from '$lib/components/CalendarTab.svelte';
+	import ExpensesTab from '$lib/components/ExpensesTab.svelte';
 	import { transferQueue } from '$lib/stores/transferQueue.svelte';
 
 	const API_BASE = '/api';
@@ -503,6 +504,13 @@
 				{#if activeTab === 'calendar'}
 					<section class="space-y-6">
 						<CalendarTab apiBase={API_BASE} />
+					</section>
+				{/if}
+
+				<!-- TAB CONTENT: EXPENSES -->
+				{#if activeTab === 'expenses'}
+					<section class="space-y-6">
+						<ExpensesTab apiBase={API_BASE} />
 					</section>
 				{/if}
 
