@@ -47,9 +47,9 @@ public class FileShareController {
 
     /**
      * Lấy hoặc khởi tạo link thư mục upload công khai mặc định (Public-Uploads)
-     * GET /api/share/public-upload
+     * GET /api/share/public-upload/config
      */
-    @GetMapping("/public-upload")
+    @GetMapping("/public-upload/config")
     public ResponseEntity<?> getPublicUploadLink() {
         try {
             SharedLinkEntity link = fileShareService.getOrCreatePublicUploadLink();

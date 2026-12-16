@@ -440,7 +440,7 @@
 		isLoadingPublicUpload = true;
 		publicUploadQrUrl = '';
 		try {
-			const res = await fetch(`${apiBase}/share/public-upload`);
+			const res = await fetch(`${apiBase}/share/public-upload/config`);
 			const data = await res.json();
 			if (res.ok && data.status === 'success') {
 				publicUploadLink = data.link;
