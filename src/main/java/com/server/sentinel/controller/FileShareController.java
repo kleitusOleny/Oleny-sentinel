@@ -140,10 +140,16 @@ public class FileShareController {
             String mimeType = fileStorageService.guessMimeType(filename);
             String dispositionType = inline ? "inline" : "attachment";
 
-            return ResponseEntity.ok()
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(mimeType))
-                    .header(HttpHeaders.CONTENT_DISPOSITION, dispositionType + "; filename*=UTF-8''" + encodedFilename)
-                    .body(resource);
+                    .header(HttpHeaders.CONTENT_DISPOSITION, dispositionType + "; filename*=UTF-8''" + encodedFilename);
+            try {
+                long len = resource.contentLength();
+                if (len >= 0) {
+                    builder.contentLength(len);
+                }
+            } catch (Exception ignored) {}
+            return builder.body(resource);
         } catch (NoSuchElementException | NoSuchFileException e) {
             return ResponseEntity.status(404).body(Map.of("status", "error", "message", e.getMessage()));
         } catch (IllegalStateException e) {
