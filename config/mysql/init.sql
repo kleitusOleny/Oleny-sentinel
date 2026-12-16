@@ -65,3 +65,18 @@ INSERT INTO `expense_categories` (`id`, `name`, `color`, `icon`, `budget_limit`,
 ('savings', 'Tiết kiệm & Đầu tư', '#f59e0b', 'trending-up', 2000000.0, TRUE),
 ('other', 'Khác', '#64748b', 'tag', 1000000.0, TRUE)
 ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
+
+-- 5. Bang chia se duong dan tep tin / thu muc (Shared Links)
+CREATE TABLE IF NOT EXISTS `shared_links` (
+    `token` VARCHAR(64) NOT NULL,
+    `target_path` VARCHAR(1024) NOT NULL,
+    `is_directory` BOOLEAN NOT NULL DEFAULT FALSE,
+    `allow_upload` BOOLEAN NOT NULL DEFAULT FALSE,
+    `title` VARCHAR(256),
+    `expires_at` BIGINT NULL,
+    `download_count` INT NOT NULL DEFAULT 0,
+    `upload_count` INT NOT NULL DEFAULT 0,
+    `created_at` BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (`token`),
+    INDEX `idx_shared_target_path` (`target_path`(255))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,7 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import QRCode from 'qrcode';
 	import { transferQueue } from '$lib/stores/transferQueue.svelte';
 	import MobileFileUploadModal from './MobileFileUploadModal.svelte';
+
+	interface SharedLink {
+		token: string;
+		targetPath: string;
+		directory: boolean;
+		allowUpload: boolean;
+		title: string;
+		expiresAt: number | null;
+		downloadCount: number;
+		uploadCount: number;
+		createdAt: number;
+	}
 
 	interface FileItem {
 		name: string;
@@ -58,6 +71,29 @@
 	let renameTarget = $state<FileItem | null>(null);
 	let renameNewName = $state('');
 	let isRenaming = $state(false);
+
+	// Share Link Modal states
+	let shareTarget = $state<FileItem | null>(null);
+	let shareTitle = $state('');
+	let shareAllowUpload = $state(false);
+	let shareExpiresHours = $state<number>(0);
+	let isCreatingShare = $state(false);
+	let itemShareLinks = $state<SharedLink[]>([]);
+	let createdShareLink = $state<SharedLink | null>(null);
+	let shareQrDataUrl = $state('');
+	let copySuccessToken = $state('');
+	let shareError = $state('');
+
+	// Public Upload Folder Modal states
+	let showPublicUploadModal = $state(false);
+	let publicUploadLink = $state<SharedLink | null>(null);
+	let publicUploadQrUrl = $state('');
+	let isLoadingPublicUpload = $state(false);
+
+	// All Shared Links Manager Modal states
+	let showAllLinksModal = $state(false);
+	let allSharedLinks = $state<SharedLink[]>([]);
+	let isLoadingAllLinks = $state(false);
 
 	// Direct IP Fast Upload Mode (Bypass Cloudflare Tunnel)
 	// Server Tailscale IP: 100.94.177.113:8081
@@ -299,6 +335,143 @@
 		return textExts.includes(lower) || mediaExts.includes(lower);
 	}
 
+	function getShareUrl(token: string): string {
+		if (typeof window === 'undefined') return `/share/${token}`;
+		return `${window.location.origin}/share/${token}`;
+	}
+
+	async function copyShareUrl(token: string) {
+		const url = getShareUrl(token);
+		try {
+			await navigator.clipboard.writeText(url);
+			copySuccessToken = token;
+			setTimeout(() => {
+				if (copySuccessToken === token) copySuccessToken = '';
+			}, 2000);
+		} catch {
+			prompt('Sao chép đường dẫn chia sẻ:', url);
+		}
+	}
+
+	async function generateQr(url: string): Promise<string> {
+		try {
+			return await QRCode.toDataURL(url, {
+				width: 220,
+				margin: 1,
+				color: { dark: '#e4e4e7', light: '#09090b' }
+			});
+		} catch {
+			return '';
+		}
+	}
+
+	async function openShareModal(item: FileItem) {
+		shareTarget = item;
+		shareTitle = item.name;
+		shareAllowUpload = false;
+		shareExpiresHours = 0;
+		createdShareLink = null;
+		shareQrDataUrl = '';
+		shareError = '';
+		itemShareLinks = [];
+		try {
+			const res = await fetch(`${apiBase}/share/links?path=${encodeURIComponent(item.path)}`);
+			const data = await res.json();
+			if (res.ok && data.status === 'success') {
+				itemShareLinks = data.links || [];
+				if (itemShareLinks.length > 0) {
+					shareQrDataUrl = await generateQr(getShareUrl(itemShareLinks[0].token));
+				}
+			}
+		} catch (e) {
+			console.error(e);
+		}
+	}
+
+	async function createShareLink() {
+		if (!shareTarget) return;
+		isCreatingShare = true;
+		shareError = '';
+		try {
+			const res = await fetch(`${apiBase}/share/links`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					path: shareTarget.path,
+					allowUpload: shareTarget.directory ? shareAllowUpload : false,
+					title: shareTitle.trim() || shareTarget.name,
+					expiresInHours: shareExpiresHours > 0 ? shareExpiresHours : null
+				})
+			});
+			const data = await res.json();
+			if (!res.ok || data.status === 'error') {
+				throw new Error(data.message || 'Không thể tạo đường dẫn chia sẻ.');
+			}
+			createdShareLink = data.link;
+			shareQrDataUrl = await generateQr(getShareUrl(data.link.token));
+			itemShareLinks = [data.link, ...itemShareLinks];
+		} catch (err: any) {
+			shareError = err.message || 'Lỗi khi tạo link chia sẻ.';
+		} finally {
+			isCreatingShare = false;
+		}
+	}
+
+	async function revokeShareLink(token: string) {
+		try {
+			const res = await fetch(`${apiBase}/share/links/${encodeURIComponent(token)}`, {
+				method: 'DELETE'
+			});
+			if (res.ok) {
+				itemShareLinks = itemShareLinks.filter((l) => l.token !== token);
+				allSharedLinks = allSharedLinks.filter((l) => l.token !== token);
+				if (createdShareLink?.token === token) {
+					createdShareLink = null;
+					shareQrDataUrl = '';
+				}
+			}
+		} catch (e) {
+			console.error(e);
+		}
+	}
+
+	async function openPublicUploadModal() {
+		showPublicUploadModal = true;
+		isLoadingPublicUpload = true;
+		publicUploadQrUrl = '';
+		try {
+			const res = await fetch(`${apiBase}/share/public-upload`);
+			const data = await res.json();
+			if (res.ok && data.status === 'success') {
+				publicUploadLink = data.link;
+				publicUploadQrUrl = await generateQr(getShareUrl(data.link.token));
+				if (currentPath === '') {
+					await loadDirectory('');
+				}
+			}
+		} catch (e) {
+			console.error(e);
+		} finally {
+			isLoadingPublicUpload = false;
+		}
+	}
+
+	async function openAllLinksModal() {
+		showAllLinksModal = true;
+		isLoadingAllLinks = true;
+		try {
+			const res = await fetch(`${apiBase}/share/links`);
+			const data = await res.json();
+			if (res.ok && data.status === 'success') {
+				allSharedLinks = data.links || [];
+			}
+		} catch (e) {
+			console.error(e);
+		} finally {
+			isLoadingAllLinks = false;
+		}
+	}
+
 	// Tự động làm mới danh sách thư mục trên PC khi upload hoàn tất
 	$effect(() => {
 		if (transferQueue.completedUploadCount > 0) {
@@ -453,6 +626,30 @@
 			>
 				<span class="w-2 h-2 rounded-full {directUploadMode ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'}"></span>
 				<span>{directUploadMode ? 'Gửi qua IP trực tiếp' : 'Gửi qua Tunnel'}</span>
+			</button>
+
+			<!-- Public Upload Folder Button -->
+			<button
+				onclick={openPublicUploadModal}
+				class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border border-emerald-500/30 shadow"
+				title="Mở đường dẫn thư mục tải lên công khai cho mọi người"
+			>
+				<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 text-emerald-400">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z" />
+				</svg>
+				<span>Upload công khai</span>
+			</button>
+
+			<!-- Manage Shared Links Button -->
+			<button
+				onclick={openAllLinksModal}
+				class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sky-300 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border border-zinc-700/60 shadow"
+				title="Quản lý tất cả các đường dẫn đã chia sẻ"
+			>
+				<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
+				</svg>
+				<span>Link chia sẻ</span>
 			</button>
 
 			<!-- New Folder Button -->
@@ -650,6 +847,16 @@
 										{/if}
 
 										<button
+											onclick={() => openShareModal(item)}
+											class="p-1.5 text-zinc-400 hover:text-sky-300 hover:bg-sky-600/10 rounded-lg transition-colors cursor-pointer"
+											title="Chia sẻ bằng đường dẫn"
+										>
+											<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+												<path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" />
+											</svg>
+										</button>
+
+										<button
 											onclick={() => openRenameModal(item)}
 											class="p-1.5 text-zinc-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg transition-colors cursor-pointer"
 											title="Đổi tên"
@@ -818,6 +1025,15 @@
 							</button>
 						{/if}
 						<button
+							onclick={() => openShareModal(item)}
+							class="p-1 text-zinc-400 hover:text-sky-300 rounded cursor-pointer"
+							title="Chia sẻ bằng đường dẫn"
+						>
+							<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5">
+								<path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" />
+							</svg>
+						</button>
+						<button
 							onclick={() => openRenameModal(item)}
 							class="p-1 text-zinc-400 hover:text-amber-300 rounded cursor-pointer"
 							title="Đổi tên"
@@ -962,3 +1178,289 @@
 	onclose={() => (showMobileUploadModal = false)}
 	onuploadSuccess={() => loadDirectory(currentPath)}
 />
+
+<!-- MODAL: CHIA SẺ FILE / THƯ MỤC BẰNG ĐƯỜNG DẪN -->
+{#if shareTarget}
+	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+		<div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 max-w-lg w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+			<div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+				<div class="flex items-center gap-2.5 min-w-0">
+					<div class="p-2 rounded-xl bg-sky-500/10 text-sky-400 shrink-0">
+						<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" />
+						</svg>
+					</div>
+					<div class="min-w-0">
+						<h3 class="text-sm font-bold text-white">Chia sẻ {shareTarget.directory ? 'thư mục' : 'tệp tin'}</h3>
+						<p class="text-[11px] text-zinc-400 truncate font-mono">{shareTarget.path}</p>
+					</div>
+				</div>
+				<button onclick={() => (shareTarget = null)} class="text-zinc-400 hover:text-white text-xs px-2 py-1 rounded-lg hover:bg-zinc-800 cursor-pointer">Đóng</button>
+			</div>
+
+			{#if shareError}
+				<div class="p-3 rounded-xl bg-rose-950/60 border border-rose-700 text-rose-200 text-xs">{shareError}</div>
+			{/if}
+
+			<div class="space-y-3 text-xs">
+				<div>
+					<label class="block text-zinc-400 mb-1 font-medium">Tiêu đề hiển thị (tùy chọn)</label>
+					<input
+						type="text"
+						bind:value={shareTitle}
+						placeholder="Nhập tiêu đề cho trang chia sẻ..."
+						class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-zinc-100 outline-none focus:border-sky-500"
+					/>
+				</div>
+
+				<div>
+					<label class="block text-zinc-400 mb-1 font-medium">Thời hạn đường dẫn</label>
+					<select
+						bind:value={shareExpiresHours}
+						class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-zinc-100 outline-none focus:border-sky-500 cursor-pointer"
+					>
+						<option value={0}>Không giới hạn thời gian</option>
+						<option value={1}>1 giờ</option>
+						<option value={24}>24 giờ (1 ngày)</option>
+						<option value={168}>7 ngày</option>
+						<option value={720}>30 ngày</option>
+					</select>
+				</div>
+
+				{#if shareTarget.directory}
+					<label class="flex items-center justify-between p-3 rounded-xl bg-zinc-950/80 border border-zinc-800 cursor-pointer">
+						<div>
+							<span class="block font-semibold text-zinc-200">Cho phép mọi người tải file lên thư mục này</span>
+							<span class="block text-[11px] text-zinc-500">Người nhận link có thể xem, tải về và upload thêm tệp mới.</span>
+						</div>
+						<input type="checkbox" bind:checked={shareAllowUpload} class="w-4 h-4 accent-emerald-500 cursor-pointer" />
+					</label>
+				{/if}
+
+				<button
+					type="button"
+					onclick={createShareLink}
+					disabled={isCreatingShare}
+					class="w-full py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-lg transition cursor-pointer disabled:opacity-50"
+				>
+					{isCreatingShare ? 'Đang tạo đường dẫn...' : 'Tạo đường dẫn chia sẻ'}
+				</button>
+			</div>
+
+			{#if createdShareLink}
+				<div class="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-3">
+					<p class="text-xs font-bold text-emerald-300">Đường dẫn chia sẻ đã sẵn sàng:</p>
+					<div class="flex items-center gap-2">
+						<input
+							type="text"
+							readonly
+							value={getShareUrl(createdShareLink.token)}
+							class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-200 font-mono outline-none"
+						/>
+						<button
+							type="button"
+							onclick={() => createdShareLink && copyShareUrl(createdShareLink.token)}
+							class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shrink-0"
+						>
+							{copySuccessToken === createdShareLink.token ? 'Đã chép!' : 'Sao chép'}
+						</button>
+						<a
+							href={`/share/${createdShareLink.token}`}
+							target="_blank"
+							class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold shrink-0"
+						>
+							Mở
+						</a>
+					</div>
+					{#if shareQrDataUrl}
+						<div class="flex justify-center pt-1">
+							<img src={shareQrDataUrl} alt="QR Code Share" class="w-36 h-36 rounded-xl border border-zinc-800 p-1 bg-zinc-950" />
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if itemShareLinks.length > 0}
+				<div class="pt-3 border-t border-zinc-800 space-y-2">
+					<h4 class="text-xs font-semibold text-zinc-300">Các đường dẫn hiện có của mục này ({itemShareLinks.length})</h4>
+					<div class="space-y-2 max-h-44 overflow-y-auto">
+						{#each itemShareLinks as link (link.token)}
+							<div class="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/80 flex items-center justify-between gap-2 text-[11px]">
+								<div class="min-w-0">
+									<div class="flex items-center gap-1.5">
+										<span class="font-mono text-sky-400 font-semibold">/share/{link.token}</span>
+										{#if link.allowUpload}
+											<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">Cho upload</span>
+										{/if}
+									</div>
+									<p class="text-zinc-500 mt-0.5">
+										Tải xuống: {link.downloadCount} • Upload: {link.uploadCount} • Hạn: {link.expiresAt ? formatDate(link.expiresAt) : 'Vĩnh viễn'}
+									</p>
+								</div>
+								<div class="flex items-center gap-1.5 shrink-0">
+									<button
+										type="button"
+										onclick={() => copyShareUrl(link.token)}
+										class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+									>
+										{copySuccessToken === link.token ? 'Đã chép' : 'Chép'}
+									</button>
+									<button
+										type="button"
+										onclick={() => revokeShareLink(link.token)}
+										class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 cursor-pointer"
+									>
+										Thu hồi
+									</button>
+								</div>
+							</div>
+						{/each}
+					</div>
+				</div>
+			{/if}
+		</div>
+	</div>
+{/if}
+
+<!-- MODAL: THƯ MỤC UPLOAD CÔNG KHAI (PUBLIC-UPLOADS) -->
+{#if showPublicUploadModal}
+	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+		<div class="bg-zinc-900 border border-emerald-500/30 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+			<div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+				<div class="flex items-center gap-2.5">
+					<div class="p-2 rounded-xl bg-emerald-500/15 text-emerald-400">
+						<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z" />
+						</svg>
+					</div>
+					<div>
+						<h3 class="text-sm font-bold text-white">Thư mục Upload Công Khai</h3>
+						<p class="text-[11px] text-zinc-400">Thư mục lưu trữ: <code class="text-emerald-400">Public-Uploads</code></p>
+					</div>
+				</div>
+				<button onclick={() => (showPublicUploadModal = false)} class="text-zinc-400 hover:text-white text-xs px-2 py-1 rounded-lg hover:bg-zinc-800 cursor-pointer">Đóng</button>
+			</div>
+
+			{#if isLoadingPublicUpload}
+				<div class="py-10 text-center text-xs text-zinc-400">Đang khởi tạo thư mục công khai...</div>
+			{:else if publicUploadLink}
+				<p class="text-xs text-zinc-300 leading-relaxed">
+					Gửi đường dẫn hoặc mã QR bên dưới cho bất kỳ ai để họ tải tệp tin lên server mà không cần tài khoản đăng nhập. Mọi tệp sẽ được lưu trong thư mục <strong class="text-emerald-300">Public-Uploads</strong>.
+				</p>
+
+				<div class="flex items-center gap-2">
+					<input
+						type="text"
+						readonly
+						value={getShareUrl(publicUploadLink.token)}
+						class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 font-mono outline-none"
+					/>
+					<button
+						type="button"
+						onclick={() => publicUploadLink && copyShareUrl(publicUploadLink.token)}
+						class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shrink-0"
+					>
+						{copySuccessToken === publicUploadLink.token ? 'Đã chép!' : 'Sao chép'}
+					</button>
+				</div>
+
+				{#if publicUploadQrUrl}
+					<div class="flex justify-center py-2">
+						<img src={publicUploadQrUrl} alt="QR Public Upload" class="w-44 h-44 rounded-2xl border border-zinc-800 p-2 bg-zinc-950" />
+					</div>
+				{/if}
+
+				<div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800 text-xs">
+					<button
+						type="button"
+						onclick={() => {
+							showPublicUploadModal = false;
+							navigateTo(publicUploadLink?.targetPath || 'Public-Uploads');
+						}}
+						class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold cursor-pointer"
+					>
+						Mở thư mục Public-Uploads
+					</button>
+					<a
+						href={`/share/${publicUploadLink.token}`}
+						target="_blank"
+						class="px-3.5 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 font-semibold"
+					>
+						Mở trang Upload →
+					</a>
+				</div>
+			{/if}
+		</div>
+	</div>
+{/if}
+
+<!-- MODAL: QUẢN LÝ TẤT CẢ LINK ĐÃ CHIA SẺ -->
+{#if showAllLinksModal}
+	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+		<div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 max-w-2xl w-full space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+			<div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+				<div>
+					<h3 class="text-sm font-bold text-white">Danh sách đường dẫn đã chia sẻ ({allSharedLinks.length})</h3>
+					<p class="text-[11px] text-zinc-400">Theo dõi lượt tải, lượt upload hoặc thu hồi quyền truy cập bất kỳ lúc nào.</p>
+				</div>
+				<button onclick={() => (showAllLinksModal = false)} class="text-zinc-400 hover:text-white text-xs px-2 py-1 rounded-lg hover:bg-zinc-800 cursor-pointer">Đóng</button>
+			</div>
+
+			<div class="flex-1 overflow-y-auto space-y-2.5">
+				{#if isLoadingAllLinks}
+					<div class="py-10 text-center text-xs text-zinc-500">Đang tải danh sách...</div>
+				{:else if allSharedLinks.length === 0}
+					<div class="py-12 text-center text-xs text-zinc-500">
+						Chưa có đường dẫn chia sẻ nào. Hãy bấm nút chia sẻ trên tệp hoặc thư mục bất kỳ để tạo.
+					</div>
+				{:else}
+					{#each allSharedLinks as link (link.token)}
+						<div class="p-3.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+							<div class="min-w-0 space-y-1">
+								<div class="flex flex-wrap items-center gap-2">
+									<span class="font-bold text-zinc-100">{link.title || link.targetPath}</span>
+									<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold {link.directory ? 'bg-amber-500/15 text-amber-300' : 'bg-indigo-500/15 text-indigo-300'}">
+										{link.directory ? 'Thư mục' : 'Tệp tin'}
+									</span>
+									{#if link.allowUpload}
+										<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300">Cho phép Upload</span>
+									{/if}
+								</div>
+								<p class="text-[11px] text-zinc-400 font-mono truncate">
+									Đường dẫn gốc: /{link.targetPath || '(Root)'}
+								</p>
+								<p class="text-[11px] text-zinc-500">
+									URL: <span class="text-sky-400">/share/{link.token}</span> • Tải: {link.downloadCount} • Upload: {link.uploadCount} • Hạn: {link.expiresAt ? formatDate(link.expiresAt) : 'Vĩnh viễn'}
+								</p>
+							</div>
+
+							<div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+								<button
+									type="button"
+									onclick={() => copyShareUrl(link.token)}
+									class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium cursor-pointer"
+								>
+									{copySuccessToken === link.token ? 'Đã chép' : 'Sao chép'}
+								</button>
+								<a
+									href={`/share/${link.token}`}
+									target="_blank"
+									class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 font-medium"
+								>
+									Mở
+								</a>
+								<button
+									type="button"
+									onclick={() => revokeShareLink(link.token)}
+									class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 font-medium cursor-pointer"
+								>
+									Thu hồi
+								</button>
+							</div>
+						</div>
+					{/each}
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
