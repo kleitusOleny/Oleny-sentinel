@@ -1,5 +1,6 @@
 package com.server.sentinel.service;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import java.io.BufferedReader;
 import java.io.File;
@@ -198,5 +199,25 @@ public class SystemService {
         } catch (Exception e) {
             this.gpuAvailable = false;
         }
+    }
+
+    @Cacheable("systemStats")
+    public java.util.Map<String, Object> getSystemStatsSnapshot() {
+        java.util.Map<String, Object> stats = new java.util.HashMap<>();
+        stats.put("cpuLoad", getCpuLoad());
+        stats.put("freeMemoryMB", getFreeMemoryMB());
+        stats.put("totalMemoryMB", getTotalMemoryMB());
+        stats.put("diskTotalGB", getDiskTotalGB());
+        stats.put("diskUsedGB", getDiskUsedGB());
+        stats.put("diskUsagePercent", getDiskUsagePercent());
+        stats.put("rxSpeedKBps", getRxSpeedKBps());
+        stats.put("txSpeedKBps", getTxSpeedKBps());
+        stats.put("gpuAvailable", isGpuAvailable());
+        stats.put("gpuName", getGpuName());
+        stats.put("gpuLoad", getGpuLoad());
+        stats.put("gpuMemoryTotalMB", getGpuMemoryTotalMB());
+        stats.put("gpuMemoryUsedMB", getGpuMemoryUsedMB());
+        stats.put("gpuMemoryUsagePercent", getGpuMemoryUsagePercent());
+        return stats;
     }
 }

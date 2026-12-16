@@ -1,5 +1,7 @@
 package com.server.sentinel.service;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -16,6 +18,7 @@ public class SystemStatsHistoryService {
     private final int maxRecords = 60; // Lưu tối đa 60 bản ghi (30 phút)
     private final Queue<Map<String, Object>> history = new ConcurrentLinkedQueue<>();
     
+    @CacheEvict(value = "systemHistory", allEntries = true)
     public void addRecord(
             double cpuLoad, 
             double ramUsagePercent, 
@@ -45,6 +48,7 @@ public class SystemStatsHistoryService {
         }
     }
     
+    @Cacheable("systemHistory")
     public List<Map<String, Object>> getHistory() {
         return new ArrayList<>(history);
     }

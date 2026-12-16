@@ -46,22 +46,7 @@ public class DashboardController {
     
     @GetMapping("/system/stats")
     public Map<String, Object> getSystemStats() {
-        Map<String, Object> stats = new java.util.HashMap<>();
-        stats.put("cpuLoad", systemService.getCpuLoad());
-        stats.put("freeMemoryMB", systemService.getFreeMemoryMB());
-        stats.put("totalMemoryMB", systemService.getTotalMemoryMB());
-        stats.put("diskTotalGB", systemService.getDiskTotalGB());
-        stats.put("diskUsedGB", systemService.getDiskUsedGB());
-        stats.put("diskUsagePercent", systemService.getDiskUsagePercent());
-        stats.put("rxSpeedKBps", systemService.getRxSpeedKBps());
-        stats.put("txSpeedKBps", systemService.getTxSpeedKBps());
-        stats.put("gpuAvailable", systemService.isGpuAvailable());
-        stats.put("gpuName", systemService.getGpuName());
-        stats.put("gpuLoad", systemService.getGpuLoad());
-        stats.put("gpuMemoryTotalMB", systemService.getGpuMemoryTotalMB());
-        stats.put("gpuMemoryUsedMB", systemService.getGpuMemoryUsedMB());
-        stats.put("gpuMemoryUsagePercent", systemService.getGpuMemoryUsagePercent());
-        return stats;
+        return systemService.getSystemStatsSnapshot();
     }
     
     @PostMapping("/containers/{id}/start")

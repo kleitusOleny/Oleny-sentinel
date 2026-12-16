@@ -2,6 +2,8 @@ package com.server.sentinel.service;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.model.Container;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,6 +18,7 @@ public class DockerService {
         this.dockerClient = dockerClient;
     }
     
+    @Cacheable("containers")
     public List<Container> getAllContainers() {
         // Lấy danh sách tất cả các container, bao gồm cả những cái đang tắt
         return dockerClient.listContainersCmd().withShowAll(true).exec();
@@ -31,16 +34,19 @@ public class DockerService {
                 .collect(Collectors.toList());
     }
     
+    @CacheEvict(value = "containers", allEntries = true)
     public void startContainer(String containerId) {
         // Gửi lệnh 'docker start <containerId>' tới Docker Daemon
         dockerClient.startContainerCmd(containerId).exec();
     }
     
+    @CacheEvict(value = "containers", allEntries = true)
     public void stopContainer(String containerId) {
         // Gửi lệnh 'docker stop <containerId>' tới Docker Daemon
         dockerClient.stopContainerCmd(containerId).exec();
     }
     
+    @CacheEvict(value = "containers", allEntries = true)
     public void restartContainer(String containerId) {
         // Gửi lệnh 'docker restart <containerId>' tới Docker Daemon
         dockerClient.restartContainerCmd(containerId).exec();

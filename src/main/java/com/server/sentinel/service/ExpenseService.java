@@ -17,6 +17,8 @@ import jakarta.mail.*;
 import jakarta.mail.internet.MimeMultipart;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -198,6 +200,7 @@ public class ExpenseService {
     // CATEGORY CRUD (MYSQL)
     // ==========================================
 
+    @Cacheable("expenseCategories")
     public List<ExpenseCategoryDto> getAllCategories() {
         return categoryRepository.findAll().stream()
                 .map(this::toCategoryDto)
@@ -209,6 +212,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(value = {"expenseOverview", "expenseCategories"}, allEntries = true)
     public ExpenseCategoryDto saveCategory(ExpenseCategoryDto dto) {
         String catId = dto.getId();
         if (catId == null || catId.trim().isEmpty()) {
@@ -243,6 +247,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(value = {"expenseOverview", "expenseCategories"}, allEntries = true)
     public boolean deleteCategory(String id) {
         if (categoryRepository.existsById(id)) {
             categoryRepository.deleteById(id);
@@ -267,6 +272,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(value = "expenseOverview", allEntries = true)
     public ExpenseTransactionDto createTransaction(ExpenseTransactionDto dto) {
         if (dto.getId() == null || dto.getId().trim().isEmpty()) {
             dto.setId(UUID.randomUUID().toString());
@@ -299,6 +305,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(value = "expenseOverview", allEntries = true)
     public ExpenseTransactionDto updateTransaction(String id, ExpenseTransactionDto dto) {
         ExpenseTransactionEntity existing = transactionRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy giao dịch với ID: " + id));
@@ -322,6 +329,7 @@ public class ExpenseService {
     }
 
     @Transactional
+    @CacheEvict(value = "expenseOverview", allEntries = true)
     public boolean deleteTransaction(String id) {
         if (transactionRepository.existsById(id)) {
             transactionRepository.deleteById(id);
@@ -335,6 +343,7 @@ public class ExpenseService {
     // OVERVIEW & STATISTICS
     // ==========================================
 
+    @Cacheable(value = "expenseOverview", key = "#month == null || #month.isBlank() ? 'current' : #month.trim()")
     public ExpenseOverviewDto getOverview(String month) {
         if (month == null || month.trim().isEmpty()) {
             month = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
@@ -471,6 +480,7 @@ public class ExpenseService {
         }
     }
 
+    @CacheEvict(value = "expenseOverview", allEntries = true)
     public synchronized Map<String, Object> syncMbBankEmails() {
         ExpenseSettingsEntity entity = settingsRepository.findById(1L).orElseGet(ExpenseSettingsEntity::new);
 

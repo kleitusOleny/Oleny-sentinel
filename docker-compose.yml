@@ -48,8 +48,8 @@ services:
       dockerfile: Dockerfile
     container_name: server-sentinel-ui
     restart: unless-stopped
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     environment:
       - ORIGIN=https://sentinel.oleny2209.id.vn
       - PROTOCOL_HEADER=x-forwarded-proto
@@ -57,4 +57,16 @@ services:
       - BODY_SIZE_LIMIT=524288000
       - BACKEND_URL=http://sentinel:8080/api
     depends_on:
+      - sentinel
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: server-sentinel-nginx
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
       - sentinel

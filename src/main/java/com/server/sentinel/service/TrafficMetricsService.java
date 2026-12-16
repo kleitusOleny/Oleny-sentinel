@@ -9,6 +9,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -188,6 +189,7 @@ public class TrafficMetricsService {
         pageCounters.computeIfAbsent(cleanPage, k -> new AtomicLong(0)).incrementAndGet();
     }
 
+    @Cacheable("trafficOverview")
     public Map<String, Object> getTrafficOverview() {
         ensureTodayLoaded();
         flushToDatabase();
