@@ -1,5 +1,5 @@
 # Stage 1: Build stage
-FROM eclipse-temurin:17-jdk-alpine AS builder
+FROM eclipse-temurin:21-jdk-alpine AS builder
 WORKDIR /app
 
 COPY gradlew ./
@@ -13,7 +13,7 @@ COPY src ./src
 RUN ./gradlew clean build -x test
 
 # Stage 2: Run stage
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 RUN apk add --no-cache ffmpeg docker-cli
