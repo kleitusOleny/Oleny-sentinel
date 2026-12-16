@@ -95,6 +95,10 @@
 	let allSharedLinks = $state<SharedLink[]>([]);
 	let isLoadingAllLinks = $state(false);
 
+	// Standalone QR Modal for existing links
+	let qrPreviewLink = $state<SharedLink | null>(null);
+	let qrPreviewDataUrl = $state('');
+
 	// Direct IP Fast Upload Mode (Bypass Cloudflare Tunnel)
 	// Server Tailscale IP: 100.94.177.113:8081
 	let directUploadMode = $state(false);
@@ -470,6 +474,11 @@
 		} finally {
 			isLoadingAllLinks = false;
 		}
+	}
+
+	async function openQrForLink(link: SharedLink) {
+		qrPreviewLink = link;
+		qrPreviewDataUrl = await generateQr(getShareUrl(link.token));
 	}
 
 	// Tự động làm mới danh sách thư mục trên PC khi upload hoàn tất
@@ -1300,6 +1309,14 @@
 								<div class="flex items-center gap-1.5 shrink-0">
 									<button
 										type="button"
+										onclick={() => openQrForLink(link)}
+										class="px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 cursor-pointer"
+										title="Hiện mã QR"
+									>
+										Mã QR
+									</button>
+									<button
+										type="button"
 										onclick={() => copyShareUrl(link.token)}
 										class="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
 									>
@@ -1437,6 +1454,14 @@
 							<div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
 								<button
 									type="button"
+									onclick={() => openQrForLink(link)}
+									class="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 font-medium cursor-pointer"
+									title="Hiện mã QR"
+								>
+									Mã QR
+								</button>
+								<button
+									type="button"
 									onclick={() => copyShareUrl(link.token)}
 									class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium cursor-pointer"
 								>
@@ -1460,6 +1485,73 @@
 						</div>
 					{/each}
 				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- MODAL: HIỂN THỊ MÃ QR CHO ĐƯỜNG DẪN ĐÃ CÓ -->
+{#if qrPreviewLink}
+	<div class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+		<div class="bg-zinc-900 border border-indigo-500/30 rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-center">
+			<div class="flex items-center justify-between border-b border-zinc-800 pb-3 text-left">
+				<div class="min-w-0">
+					<h3 class="text-sm font-bold text-white truncate">{qrPreviewLink.title || qrPreviewLink.targetPath}</h3>
+					<p class="text-[11px] text-sky-400 font-mono truncate">/share/{qrPreviewLink.token}</p>
+				</div>
+				<button
+					type="button"
+					onclick={() => {
+						qrPreviewLink = null;
+						qrPreviewDataUrl = '';
+					}}
+					class="text-zinc-400 hover:text-white text-xs px-2 py-1 rounded-lg hover:bg-zinc-800 cursor-pointer shrink-0"
+				>
+					Đóng
+				</button>
+			</div>
+
+			{#if qrPreviewDataUrl}
+				<div class="flex justify-center py-2">
+					<img src={qrPreviewDataUrl} alt="QR Code" class="w-52 h-52 rounded-2xl border border-zinc-800 p-2 bg-zinc-950" />
+				</div>
+			{:else}
+				<div class="py-12 text-xs text-zinc-500">Đang tạo mã QR...</div>
+			{/if}
+
+			<div class="flex items-center gap-2">
+				<input
+					type="text"
+					readonly
+					value={getShareUrl(qrPreviewLink.token)}
+					class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-[11px] text-zinc-200 font-mono outline-none"
+				/>
+				<button
+					type="button"
+					onclick={() => qrPreviewLink && copyShareUrl(qrPreviewLink.token)}
+					class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shrink-0"
+				>
+					{copySuccessToken === qrPreviewLink.token ? 'Đã chép!' : 'Chép'}
+				</button>
+			</div>
+
+			<div class="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800 text-xs">
+				{#if qrPreviewDataUrl}
+					<a
+						href={qrPreviewDataUrl}
+						download={`qr-${qrPreviewLink.token}.png`}
+						class="flex-1 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold"
+					>
+						Tải ảnh QR
+					</a>
+				{/if}
+				<a
+					href={`/share/${qrPreviewLink.token}`}
+					target="_blank"
+					class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+				>
+					Mở đường dẫn
+				</a>
 			</div>
 		</div>
 	</div>
