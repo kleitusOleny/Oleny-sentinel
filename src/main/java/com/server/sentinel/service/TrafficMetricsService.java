@@ -28,6 +28,8 @@ public class TrafficMetricsService {
     private static final Logger log = LoggerFactory.getLogger(TrafficMetricsService.class);
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter MINUTE_FMT = DateTimeFormatter.ofPattern("HH:mm").withZone(ZONE);
+    private static final int RETENTION_DAYS = 90;
+    private static final int MAX_COUNTER_ENTRIES = 500;
 
     private final TrafficDailyRepository dailyRepository;
     private final SharedLinkRepository sharedLinkRepository;
@@ -57,6 +59,7 @@ public class TrafficMetricsService {
 
     @PostConstruct
     public void init() {
+        cleanupOldMetrics();
         ensureTodayLoaded();
     }
 
@@ -335,6 +338,41 @@ public class TrafficMetricsService {
     private void pruneOldMinuteBuckets(long currentEpochMin) {
         long cutoff = currentEpochMin - 65;
         minuteBuckets.keySet().removeIf(k -> k < cutoff);
+    }
+
+    /**
+     * Tu dong xoa du lieu metrics trong MySQL qua 90 ngay va gioi han kich thuoc bo dem RAM
+     */
+    @Scheduled(cron = "0 15 3 * * *", zone = "Asia/Ho_Chi_Minh")
+    public void cleanupOldMetrics() {
+        try {
+            String cutoffDate = LocalDate.now(ZONE).minusDays(RETENTION_DAYS).toString();
+            int deleted = dailyRepository.deleteOlderThan(cutoffDate);
+            if (deleted > 0) {
+                log.info("Da tu dong xoa {} ban ghi traffic_daily_stats cu hon {} ngay (truoc {}).", deleted, RETENTION_DAYS, cutoffDate);
+            }
+        } catch (Exception e) {
+            log.warn("Loi khi xoa du lieu metrics cu: {}", e.getMessage());
+        }
+
+        // Giu so luong endpoint & page counters trong RAM o muc an toan
+        if (endpointCounters.size() > MAX_COUNTER_ENTRIES) {
+            List<String> keysToKeep = endpointCounters.entrySet().stream()
+                    .sorted((a, b) -> Long.compare(b.getValue().count.get(), a.getValue().count.get()))
+                    .limit(MAX_COUNTER_ENTRIES / 2)
+                    .map(Map.Entry::getKey)
+                    .collect(Collectors.toList());
+            endpointCounters.keySet().retainAll(keysToKeep);
+        }
+
+        if (pageCounters.size() > MAX_COUNTER_ENTRIES) {
+            List<String> keysToKeep = pageCounters.entrySet().stream()
+                    .sorted((a, b) -> Long.compare(b.getValue().get(), a.getValue().get()))
+                    .limit(MAX_COUNTER_ENTRIES / 2)
+                    .map(Map.Entry::getKey)
+                    .collect(Collectors.toList());
+            pageCounters.keySet().retainAll(keysToKeep);
+        }
     }
 
     private String normalizeEndpointPath(String path) {
