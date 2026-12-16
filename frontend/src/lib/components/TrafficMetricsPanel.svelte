@@ -53,6 +53,7 @@
 	let { trafficMetrics }: Props = $props();
 
 	let chartMode = $state<'30m' | '14d'>('30m');
+	let hoveredPoint = $state<{ label: string; requests: number; visits: number } | null>(null);
 
 	let chartPoints = $derived.by(() => {
 		if (!trafficMetrics) return [];
@@ -280,13 +281,31 @@
 					Chưa có dữ liệu lưu lượng.
 				</div>
 			{:else}
-				<div class="overflow-x-auto pt-4">
-					<div class="flex items-end gap-1.5 h-44 min-w-[460px] border-b border-zinc-800 pb-1 px-1">
+				{@const displayPt = hoveredPoint || chartPoints[chartPoints.length - 1]}
+				<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-950/60 border border-zinc-800/70 text-[11px]">
+					<span class="font-mono text-zinc-400">
+						{hoveredPoint ? 'Đang chọn' : 'Mới nhất'}: <strong class="text-zinc-200">{displayPt?.label}</strong>
+					</span>
+					<div class="flex items-center gap-3 font-mono">
+						<span class="text-sky-400">Request: <strong>{formatNum(displayPt?.requests)}</strong></span>
+						<span class="text-emerald-400">Truy cập: <strong>{formatNum(displayPt?.visits)}</strong></span>
+					</div>
+				</div>
+
+				<div class="pt-14 pb-1 overflow-visible">
+					<div class="flex items-end gap-1 h-44 w-full border-b border-zinc-800 pb-1">
 						{#each chartPoints as pt, i}
 							{@const reqHeight = pt.requests > 0 ? Math.max(6, (pt.requests / maxChartVal) * 100) : 2}
 							{@const visitHeight = pt.visits > 0 ? Math.max(6, (pt.visits / maxChartVal) * 100) : 0}
-							<div class="flex-1 flex flex-col items-center justify-end h-full group relative">
-								<div class="absolute -top-11 opacity-0 group-hover:opacity-100 transition pointer-events-none bg-zinc-950 border border-zinc-700 px-2 py-1 rounded-lg text-[10px] text-zinc-200 whitespace-nowrap z-20 shadow-xl">
+							{@const tooltipPosClass = i < 3 ? 'left-0' : i >= chartPoints.length - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2'}
+							<button
+								type="button"
+								onmouseenter={() => (hoveredPoint = pt)}
+								onmouseleave={() => (hoveredPoint = null)}
+								onclick={() => (hoveredPoint = hoveredPoint?.label === pt.label ? null : pt)}
+								class="flex-1 flex flex-col items-center justify-end h-full group relative cursor-pointer focus:outline-none"
+							>
+								<div class="absolute -top-14 {tooltipPosClass} opacity-0 group-hover:opacity-100 transition pointer-events-none bg-zinc-950/95 border border-zinc-700 px-2.5 py-1.5 rounded-lg text-[10px] text-zinc-200 whitespace-nowrap z-30 shadow-2xl text-left">
 									<div class="font-bold text-zinc-400">{pt.label}</div>
 									<div class="text-sky-400">Request: {pt.requests}</div>
 									<div class="text-emerald-400">Truy cập: {pt.visits}</div>
@@ -294,20 +313,20 @@
 
 								<div class="w-full flex items-end justify-center gap-0.5 h-full">
 									<div
-										class="w-1/2 max-w-[10px] rounded-t bg-sky-500/80 group-hover:bg-sky-400 transition-all"
+										class="w-full max-w-[10px] rounded-t bg-sky-500/80 group-hover:bg-sky-400 transition-all"
 										style="height: {reqHeight}%;"
 									></div>
 									{#if visitHeight > 0}
 										<div
-											class="w-1/2 max-w-[10px] rounded-t bg-emerald-400/85 group-hover:bg-emerald-300 transition-all"
+											class="w-full max-w-[10px] rounded-t bg-emerald-400/85 group-hover:bg-emerald-300 transition-all"
 											style="height: {visitHeight}%;"
 										></div>
 									{/if}
 								</div>
-							</div>
+							</button>
 						{/each}
 					</div>
-					<div class="flex justify-between text-[10px] text-zinc-500 font-mono mt-1.5 px-1">
+					<div class="flex justify-between text-[10px] text-zinc-500 font-mono mt-1.5">
 						<span>{chartPoints[0]?.label}</span>
 						<span>{chartPoints[Math.floor(chartPoints.length / 2)]?.label}</span>
 						<span>{chartPoints[chartPoints.length - 1]?.label}</span>
