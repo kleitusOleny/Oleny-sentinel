@@ -80,3 +80,16 @@ CREATE TABLE IF NOT EXISTS `shared_links` (
     PRIMARY KEY (`token`),
     INDEX `idx_shared_target_path` (`target_path`(255))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Bang thong ke luot truy cap & request theo ngay (Traffic Daily Stats)
+CREATE TABLE IF NOT EXISTS `traffic_daily_stats` (
+    `date` VARCHAR(16) NOT NULL,
+    `page_visits` BIGINT NOT NULL DEFAULT 0,
+    `total_requests` BIGINT NOT NULL DEFAULT 0,
+    `unique_visitors` BIGINT NOT NULL DEFAULT 0,
+    `success_2xx` BIGINT NOT NULL DEFAULT 0,
+    `error_4xx` BIGINT NOT NULL DEFAULT 0,
+    `error_5xx` BIGINT NOT NULL DEFAULT 0,
+    `total_latency_ms` BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

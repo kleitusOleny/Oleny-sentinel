@@ -17,6 +17,7 @@
 	import TerminalTab from '$lib/components/TerminalTab.svelte';
 	import CalendarTab from '$lib/components/CalendarTab.svelte';
 	import ExpensesTab from '$lib/components/ExpensesTab.svelte';
+	import TrafficMetricsPanel from '$lib/components/TrafficMetricsPanel.svelte';
 	import { transferQueue } from '$lib/stores/transferQueue.svelte';
 
 	const API_BASE = '/api';
@@ -96,6 +97,7 @@
 
 	// Historical metrics stats
 	let statsHistory = $state<any[]>([]);
+	let trafficMetrics = $state<any | null>(null);
 
 	// Dynamic Alerts Configuration states (fetched from backend)
 	let settingsCpu = $state(90.0);
@@ -173,11 +175,12 @@
 	async function fetchData() {
 		if (!userSession) return;
 		try {
-			const [containersRes, statsRes, whitelistRes, historyRes] = await Promise.all([
+			const [containersRes, statsRes, whitelistRes, historyRes, trafficRes] = await Promise.all([
 				fetch(`${API_BASE}/containers`),
 				fetch(`${API_BASE}/system/stats`),
 				fetch(`${API_BASE}/auto-heal/whitelist`),
-				fetch(`${API_BASE}/system/history`)
+				fetch(`${API_BASE}/system/history`),
+				fetch(`${API_BASE}/metrics/traffic`).catch(() => null)
 			]);
 
 			if (!containersRes.ok || !statsRes.ok || !whitelistRes.ok || !historyRes.ok) {
@@ -188,6 +191,9 @@
 			systemStats = await statsRes.json();
 			whitelist = await whitelistRes.json();
 			statsHistory = await historyRes.json();
+			if (trafficRes && trafficRes.ok) {
+				trafficMetrics = await trafficRes.json();
+			}
 			errorMessage = '';
 		} catch (err: any) {
 			console.error(err);
@@ -455,6 +461,9 @@
 								</button>
 							</div>
 						</section>
+
+						<!-- TRAFFIC & REQUEST METRICS SECTION -->
+						<TrafficMetricsPanel trafficMetrics={trafficMetrics} />
 					</div>
 				{/if}
 
