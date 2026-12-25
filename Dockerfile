@@ -16,7 +16,7 @@ RUN ./gradlew clean build -x test
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-RUN apk add --no-cache ffmpeg docker-cli
+RUN apk add --no-cache ffmpeg docker-cli util-linux
 
 COPY --from=builder /app/build/libs/*-SNAPSHOT.jar app.jar
 

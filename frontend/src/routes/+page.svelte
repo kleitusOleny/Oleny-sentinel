@@ -17,6 +17,7 @@
 	import TerminalTab from '$lib/components/TerminalTab.svelte';
 	import CalendarTab from '$lib/components/CalendarTab.svelte';
 	import ExpensesTab from '$lib/components/ExpensesTab.svelte';
+	import UsersTab from '$lib/components/UsersTab.svelte';
 	import TrafficMetricsPanel from '$lib/components/TrafficMetricsPanel.svelte';
 	import { transferQueue } from '$lib/stores/transferQueue.svelte';
 
@@ -337,6 +338,7 @@
 	let tabTitle = $derived.by(() => {
 		if (activeTab === 'home') return 'Trang chủ & Trung tâm Tìm kiếm';
 		if (activeTab === 'containers') return 'Quản lý Docker Containers';
+		if (activeTab === 'users') return 'Quản lý User & Phân quyền Server';
 		if (activeTab === 'terminal') return 'Web Terminal & Shell Console';
 		if (activeTab === 'files') return 'Quản lý Tệp tin & Thư mục Hệ thống';
 		if (activeTab === 'calendar') return 'Lịch biểu & Lập lịch Công việc (Calendar)';
@@ -502,6 +504,19 @@
 							ontoggleAutoHeal={handleToggleAutoHeal}
 							onopenLogs={openLogsModal}
 							oncopy={copyToClipboard}
+						/>
+					</section>
+				{/if}
+
+				<!-- TAB CONTENT: USERS -->
+				{#if activeTab === 'users'}
+					<section class="space-y-6">
+						<UsersTab
+							apiBase={API_BASE}
+							onnavigateContainers={(owner) => {
+								ownerFilter = owner;
+								activeTab = 'containers';
+							}}
 						/>
 					</section>
 				{/if}

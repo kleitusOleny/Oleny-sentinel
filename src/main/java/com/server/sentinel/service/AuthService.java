@@ -8,12 +8,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final String allowAccessPath;
     private final RestTemplate restTemplate = new RestTemplate();
@@ -70,6 +74,78 @@ public class AuthService {
             return false;
         }
         return getAllowedEmails().contains(email.trim().toLowerCase());
+    }
+
+    public synchronized List<String> getAllowedEmailsSorted() {
+        List<String> list = new ArrayList<>(getAllowedEmails());
+        list.sort(String::compareToIgnoreCase);
+        return list;
+    }
+
+    public synchronized List<String> addAllowedEmail(String email) {
+        String normalized = normalizeAndValidateEmail(email);
+        File file = new File(allowAccessPath);
+        try {
+            List<String> lines = file.exists()
+                    ? new ArrayList<>(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8))
+                    : new ArrayList<>();
+            boolean exists = false;
+            for (String line : lines) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty() && !trimmed.startsWith("#") && trimmed.equalsIgnoreCase(normalized)) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                lines.add(normalized);
+                if (file.getParentFile() != null) {
+                    file.getParentFile().mkdirs();
+                }
+                Files.write(file.toPath(), lines, StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Khong the ghi file allow_accesss.txt: " + e.getMessage(), e);
+        }
+        return getAllowedEmailsSorted();
+    }
+
+    public synchronized List<String> removeAllowedEmail(String email) {
+        String normalized = normalizeAndValidateEmail(email);
+        Set<String> current = new LinkedHashSet<>(getAllowedEmails());
+        if (!current.contains(normalized)) {
+            throw new IllegalArgumentException("Email khong ton tai trong danh sach: " + normalized);
+        }
+        if (current.size() <= 1) {
+            throw new IllegalArgumentException("Khong the xoa email cuoi cung co quyen truy cap Sentinel.");
+        }
+        File file = new File(allowAccessPath);
+        try {
+            List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+            List<String> updated = new ArrayList<>();
+            for (String line : lines) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty() && !trimmed.startsWith("#") && trimmed.equalsIgnoreCase(normalized)) {
+                    continue;
+                }
+                updated.add(line);
+            }
+            Files.write(file.toPath(), updated, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Khong the cap nhat file allow_accesss.txt: " + e.getMessage(), e);
+        }
+        return getAllowedEmailsSorted();
+    }
+
+    private String normalizeAndValidateEmail(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            throw new IllegalArgumentException("Email khong duoc de trong.");
+        }
+        String normalized = email.trim().toLowerCase();
+        if (normalized.length() > 254 || !EMAIL_PATTERN.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("Dinh dang email khong hop le: " + email);
+        }
+        return normalized;
     }
 
     @SuppressWarnings("unchecked")

@@ -44,6 +44,11 @@
 			icon: `M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9`
 		},
 		{
+			id: 'users',
+			label: 'Quản lý Users',
+			icon: `M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z`
+		},
+		{
 			id: 'terminal',
 			label: 'Web Terminal',
 			icon: `M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H4.5A2.25 2.25 0 002.25 6v12A2.25 2.25 0 004.5 20.25z`
@@ -307,13 +312,13 @@
 	<!-- 5. MORE MENU BUTTON (Mở Bottom Sheet) -->
 	<button
 		onclick={() => (isMobileDrawerOpen = true)}
-		class="flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-xl transition-all cursor-pointer {['overview', 'terminal', 'settings'].includes(activeTab) || isMobileDrawerOpen ? 'text-indigo-400 font-bold' : 'text-zinc-500 hover:text-zinc-300'}"
+		class="flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-xl transition-all cursor-pointer {['overview', 'users', 'terminal', 'settings'].includes(activeTab) || isMobileDrawerOpen ? 'text-indigo-400 font-bold' : 'text-zinc-500 hover:text-zinc-300'}"
 	>
 		<div class="relative">
 			<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
 				<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
 			</svg>
-			{#if ['overview', 'terminal', 'settings'].includes(activeTab)}
+			{#if ['overview', 'users', 'terminal', 'settings'].includes(activeTab)}
 				<span class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
 			{/if}
 		</div>
@@ -360,6 +365,18 @@
 				<div>
 					<div class="text-xs font-bold">Tổng quan</div>
 					<div class="text-[10px] text-zinc-500">CPU, RAM, Charts</div>
+				</div>
+			</button>
+
+			<!-- Users -->
+			<button
+				onclick={() => handleMobileSelect('users')}
+				class="flex items-center gap-3 p-3 rounded-2xl border transition-all text-left {activeTab === 'users' ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-300' : 'bg-zinc-900/60 border-zinc-800 text-zinc-300 hover:bg-zinc-800'}"
+			>
+				<span class="text-xl">👥</span>
+				<div>
+					<div class="text-xs font-bold">Quản lý Users</div>
+					<div class="text-[10px] text-zinc-500">Linux & Sentinel</div>
 				</div>
 			</button>
 

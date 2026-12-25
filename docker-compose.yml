@@ -26,6 +26,8 @@ services:
     build: .
     container_name: server-sentinel
     restart: unless-stopped
+    privileged: true
+    pid: host
     ports:
       - "8081:8080"
     environment:
@@ -35,6 +37,9 @@ services:
       - DOCKER_DISCOVER_ROOTLESS=${DOCKER_DISCOVER_ROOTLESS:-true}
       - DOCKER_ROOTLESS_RUN_DIR=/run/user
       - DOCKER_HOST_PASSWD_PATH=/host/etc/passwd
+      - DOCKER_HOST_GROUP_PATH=/host/etc/group
+      - DOCKER_HOST_LINGER_DIR=/host/var/lib/systemd/linger
+      - SENTINEL_HOST_USERS_MODE=${SENTINEL_HOST_USERS_MODE:-nsenter}
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/server_sentinel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&characterSetResults=UTF-8
       - SPRING_DATASOURCE_USERNAME=sentinel
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-sentinel_secret}
@@ -42,6 +47,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /run/user:/run/user
       - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /var/lib/systemd/linger:/host/var/lib/systemd/linger:ro
       - ./config:/app/config
       - ./data/storage:/app/data/storage
     depends_on:
