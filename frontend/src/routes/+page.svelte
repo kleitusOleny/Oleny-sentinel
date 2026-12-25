@@ -37,17 +37,19 @@
 	let whitelist = $state<string[]>([]);
 	let searchQuery = $state('');
 	let statusFilter = $state('all'); // 'all' | 'running' | 'exited'
+	let ownerFilter = $state('all'); // 'all' | 'system' | 'sideadmin' | ...
 	let isLoading = $state(true);
 	let autoRefresh = $state(true);
 	let errorMessage = $state('');
 
-	// Action tracking states
+	// Action tracking states (keyed by composite owner:id)
 	let actionLoading = $state<Record<string, boolean>>({});
 	let copySuccess = $state<Record<string, boolean>>({});
 
 	// Logs Viewer States
 	let activeLogContainerId = $state('');
 	let activeLogContainerName = $state('');
+	let activeLogContainerOwner = $state('');
 	let containerLogsText = $state('');
 	let isLogsLoading = $state(false);
 	let logLinesCount = $state(100);
@@ -203,11 +205,24 @@
 		}
 	}
 
-	async function handleContainerAction(containerId: string, action: 'start' | 'stop' | 'restart') {
-		actionLoading[containerId] = true;
+	async function handleContainerAction(containerId: string, action: 'start' | 'stop' | 'restart' | 'remove', owner?: string) {
+		const effectiveOwner = owner || 'system';
+		const actionKey = `${effectiveOwner}:${containerId}`;
+		if (action === 'remove') {
+			const confirmed = confirm(`Bạn có chắc muốn xóa container (${effectiveOwner}) ${containerId.substring(0, 12)}?`);
+			if (!confirmed) return;
+		}
+		actionLoading[actionKey] = true;
 		try {
-			const res = await fetch(`${API_BASE}/containers/${containerId}/${action}`, {
-				method: 'POST'
+			const params = new URLSearchParams();
+			if (owner) params.set('owner', owner);
+			if (action === 'remove') params.set('force', 'true');
+			const qs = params.toString() ? `?${params.toString()}` : '';
+			const url = action === 'remove'
+				? `${API_BASE}/containers/${containerId}${qs}`
+				: `${API_BASE}/containers/${containerId}/${action}${qs}`;
+			const res = await fetch(url, {
+				method: action === 'remove' ? 'DELETE' : 'POST'
 			});
 			const data = await res.json();
 			if (data.status === 'error') {
@@ -218,18 +233,18 @@
 		} catch (err: any) {
 			alert(`Không thể gửi yêu cầu: ${err.message}`);
 		} finally {
-			actionLoading[containerId] = false;
+			actionLoading[actionKey] = false;
 		}
 	}
 
-	async function handleToggleAutoHeal(containerName: string) {
+	async function handleToggleAutoHeal(containerName: string, owner?: string) {
 		try {
 			const res = await fetch(`${API_BASE}/auto-heal/whitelist/toggle`, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({ name: containerName })
+				body: JSON.stringify({ name: containerName, owner: owner || 'system' })
 			});
 			const data = await res.json();
 			if (data.status === 'success') {
@@ -242,18 +257,20 @@
 		}
 	}
 
-	function copyToClipboard(text: string, id: string) {
+	function copyToClipboard(text: string, key: string) {
 		navigator.clipboard.writeText(text);
-		copySuccess[id] = true;
+		copySuccess[key] = true;
 		setTimeout(() => {
-			copySuccess[id] = false;
+			copySuccess[key] = false;
 		}, 2000);
 	}
 
-	async function fetchLogs(containerId: string) {
+	async function fetchLogs(containerId: string, owner?: string) {
 		isLogsLoading = true;
 		try {
-			const res = await fetch(`${API_BASE}/containers/${containerId}/logs?lines=${logLinesCount}`);
+			const params = new URLSearchParams({ lines: String(logLinesCount) });
+			if (owner) params.set('owner', owner);
+			const res = await fetch(`${API_BASE}/containers/${containerId}/logs?${params.toString()}`);
 			if (!res.ok) throw new Error('Không thể tải nhật ký.');
 			const data = await res.json();
 			containerLogsText = data.logs || '';
@@ -264,15 +281,17 @@
 		}
 	}
 
-	function openLogsModal(containerId: string, containerName: string) {
+	function openLogsModal(containerId: string, containerName: string, owner?: string) {
 		activeLogContainerId = containerId;
 		activeLogContainerName = containerName;
-		fetchLogs(containerId);
+		activeLogContainerOwner = owner || 'system';
+		fetchLogs(containerId, activeLogContainerOwner);
 	}
 
 	function closeLogsModal() {
 		activeLogContainerId = '';
 		activeLogContainerName = '';
+		activeLogContainerOwner = '';
 		containerLogsText = '';
 	}
 
@@ -478,6 +497,7 @@
 							isLoading={isLoading}
 							bind:searchQuery={searchQuery}
 							bind:statusFilter={statusFilter}
+							bind:ownerFilter={ownerFilter}
 							onaction={handleContainerAction}
 							ontoggleAutoHeal={handleToggleAutoHeal}
 							onopenLogs={openLogsModal}
@@ -548,14 +568,15 @@
 			<LogsModal 
 				activeLogContainerId={activeLogContainerId} 
 				activeLogContainerName={activeLogContainerName} 
+				activeLogContainerOwner={activeLogContainerOwner}
 				containerLogsText={containerLogsText} 
 				isLogsLoading={isLogsLoading} 
 				logLinesCount={logLinesCount} 
-				onrefresh={() => fetchLogs(activeLogContainerId)} 
+				onrefresh={() => fetchLogs(activeLogContainerId, activeLogContainerOwner)} 
 				onclose={closeLogsModal}
 				updateLines={(lines) => {
 					logLinesCount = lines;
-					fetchLogs(activeLogContainerId);
+					fetchLogs(activeLogContainerId, activeLogContainerOwner);
 				}}
 			/>
 		{/if}

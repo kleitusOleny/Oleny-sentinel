@@ -10,6 +10,9 @@
 		image?: string;
 		State?: string;
 		state?: string;
+		owner?: string;
+		dockerContext?: string;
+		containerKey?: string;
 	}
 
 	interface Props {
@@ -21,7 +24,7 @@
 
 	// Target: "host" (máy chủ sentinel) hoặc "container" (docker container cụ thể)
 	let targetType = $state<'host' | 'container'>('host');
-	let selectedContainerId = $state('');
+	let selectedContainerKey = $state('');
 
 	// Input command & History
 	let currentCommand = $state('');
@@ -54,10 +57,25 @@
 		{ label: 'Network', cmd: 'ip a || ifconfig' }
 	];
 
+	function getContainerOwner(c: ContainerItem) {
+		return c.owner || c.dockerContext || 'system';
+	}
+
+	function getContainerKey(c: ContainerItem) {
+		if (c.containerKey) return c.containerKey;
+		const id = c.Id || c.id || '';
+		return `${getContainerOwner(c)}:${id}`;
+	}
+
 	function getContainerDisplayName(c: ContainerItem) {
-		const name = (c.Names?.[0] || c.name || '').replace(/^\//, '');
+		const name = (c.name || c.Names?.[0] || '').replace(/^\//, '');
 		const id = (c.Id || c.id || '').substring(0, 12);
-		return `${name || 'unknown'} (${id})`;
+		const owner = getContainerOwner(c);
+		return `[${owner}] ${name || 'unknown'} (${id})`;
+	}
+
+	function resolveSelectedContainer() {
+		return containers.find((c) => getContainerKey(c) === selectedContainerKey);
 	}
 
 	async function runCommand(cmdToRun?: string) {
@@ -73,9 +91,12 @@
 
 		isExecuting = true;
 
-		const targetLabel = targetType === 'host' 
-			? 'host' 
-			: `container:${selectedContainerId ? selectedContainerId.substring(0, 12) : 'any'}`;
+		const selected = targetType === 'container' ? resolveSelectedContainer() : undefined;
+		const selectedId = selected ? (selected.Id || selected.id || '') : '';
+		const selectedOwner = selected ? getContainerOwner(selected) : undefined;
+		const targetLabel = targetType === 'host'
+			? 'host'
+			: `container:${selectedOwner || 'system'}:${selectedId ? selectedId.substring(0, 12) : 'any'}`;
 
 		try {
 			const res = await fetch(`${apiBase}/terminal/exec`, {
@@ -84,7 +105,8 @@
 				body: JSON.stringify({
 					command: cmd,
 					target: targetType,
-					containerId: targetType === 'container' ? selectedContainerId : undefined
+					containerId: targetType === 'container' ? selectedId : undefined,
+					owner: targetType === 'container' ? selectedOwner : undefined
 				})
 			});
 
@@ -160,7 +182,7 @@
 
 	onMount(() => {
 		if (containers.length > 0) {
-			selectedContainerId = containers[0].Id || containers[0].id || '';
+			selectedContainerKey = getContainerKey(containers[0]);
 		}
 		// Banner chào mừng ban đầu
 		terminalLogs = [
@@ -201,11 +223,11 @@
 			{#if targetType === 'container'}
 				<div class="flex items-center gap-2">
 					<select
-						bind:value={selectedContainerId}
-						class="bg-zinc-950/90 text-zinc-200 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500 cursor-pointer max-w-xs"
+						bind:value={selectedContainerKey}
+						class="bg-zinc-950/90 text-zinc-200 border border-zinc-700/80 rounded-xl px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-indigo-500 cursor-pointer max-w-sm"
 					>
-						{#each containers as c}
-							<option value={c.Id || c.id}>
+						{#each containers as c (getContainerKey(c))}
+							<option value={getContainerKey(c)}>
 								{getContainerDisplayName(c)}
 							</option>
 						{/each}

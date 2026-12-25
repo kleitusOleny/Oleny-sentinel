@@ -1,14 +1,14 @@
 package com.server.sentinel.scheduler;
 
-import com.github.dockerjava.api.model.Container;
+import com.server.sentinel.model.CalendarEventDto;
+import com.server.sentinel.model.ContainerInfoDto;
+import com.server.sentinel.service.AutoHealService;
+import com.server.sentinel.service.CalendarService;
 import com.server.sentinel.service.DiscordService;
 import com.server.sentinel.service.DockerService;
-import com.server.sentinel.service.SystemService;
-import com.server.sentinel.service.AutoHealService;
-import com.server.sentinel.service.SystemStatsHistoryService;
 import com.server.sentinel.service.SettingsService;
-import com.server.sentinel.service.CalendarService;
-import com.server.sentinel.model.CalendarEventDto;
+import com.server.sentinel.service.SystemService;
+import com.server.sentinel.service.SystemStatsHistoryService;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 @Component
 public class MonitoringTask {
-    
+
     private final SystemService systemService;
     private final DiscordService discordService;
     private final DockerService dockerService;
@@ -29,13 +29,13 @@ public class MonitoringTask {
     private final SettingsService settingsService;
     private final CalendarService calendarService;
 
-    // Quan ly trang thai de tranh spam thong bao
+    // Quan ly trang thai theo composite key (owner:id) de tranh dung do khi trung ten/ID giua nhieu socket
     private final Set<String> alertedContainers = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> runningContainersStartTimes = new ConcurrentHashMap<>();
     private long lastCpuAlertTime = 0;
     private long lastRamAlertTime = 0;
     private static final long COOLDOWN_MS = 10 * 60 * 1000; // Cooldown 10 phut cho canh bao he thong
-    
+
     public MonitoringTask(
             SystemService systemService,
             DiscordService discordService,
@@ -54,18 +54,18 @@ public class MonitoringTask {
 
         // Khoi tao danh sach container da sap san tu truoc khi Sentinel chay de tranh spam
         try {
-            List<Container> allContainers = dockerService.getAllContainers();
-            for (Container c : allContainers) {
-                String state = c.getState();
+            List<ContainerInfoDto> allContainers = dockerService.getAllContainers();
+            for (ContainerInfoDto c : allContainers) {
+                String state = c.state();
                 if (state != null && state.equalsIgnoreCase("exited")) {
-                    alertedContainers.add(c.getId());
+                    alertedContainers.add(c.containerKey());
                 }
             }
         } catch (Exception e) {
             System.err.println("Khong the khoi tao danh sach container da sap: " + e.getMessage());
         }
     }
-    
+
     @Scheduled(fixedRate = 30000) // Chay moi 30 giay
     public void checkSystemHealth() {
         // Cap nhat cac thong so mang va GPU dang dinh ky tranh nghen luong API
@@ -77,7 +77,7 @@ public class MonitoringTask {
         double ramUsagePercent = totalMemory > 0
                 ? ((double) (totalMemory - freeMemory) / totalMemory) * 100
                 : 0.0;
-                
+
         double diskUsagePercent = systemService.getDiskUsagePercent();
         double rxSpeed = systemService.getRxSpeedKBps();
         double txSpeed = systemService.getTxSpeedKBps();
@@ -95,7 +95,7 @@ public class MonitoringTask {
             gpuLoad,
             gpuMemoryUsagePercent
         );
-        
+
         // Canh bao CPU (cooldown 10 phut)
         double cpuLimit = settingsService.getCpuThreshold();
         if (cpuLoad > cpuLimit) {
@@ -107,7 +107,7 @@ public class MonitoringTask {
         } else {
             lastCpuAlertTime = 0; // Reset khi tro lai binh thuong
         }
-        
+
         // Canh bao RAM (cooldown 10 phut)
         long ramLimit = settingsService.getRamThresholdMB();
         if (freeMemory < ramLimit) {
@@ -119,39 +119,39 @@ public class MonitoringTask {
         } else {
             lastRamAlertTime = 0; // Reset khi tro lai binh thuong
         }
-        
+
         // Kiem tra va khoi phuc Docker Container (tranh spam)
         try {
-            List<Container> allContainers = dockerService.getAllContainers();
-            
+            List<ContainerInfoDto> allContainers = dockerService.getAllContainers();
+
             // Cap nhat trang thai cac container dang chay va ngan ngua spam canh bao tu container khong thuoc Auto-Heal
-            Set<String> currentRunningIds = new java.util.HashSet<>();
-            for (Container c : allContainers) {
-                String state = c.getState();
+            Set<String> currentRunningKeys = new java.util.HashSet<>();
+            for (ContainerInfoDto c : allContainers) {
+                String state = c.state();
                 if (state != null && state.equalsIgnoreCase("running")) {
-                    String containerId = c.getId();
-                    currentRunningIds.add(containerId);
-                    
+                    String containerKey = c.containerKey();
+                    currentRunningKeys.add(containerKey);
+
                     // Ghi nhan thoi diem bat dau chay
-                    runningContainersStartTimes.putIfAbsent(containerId, System.currentTimeMillis());
-                    
-                    long runningTime = System.currentTimeMillis() - runningContainersStartTimes.get(containerId);
-                    String containerName = c.getNames()[0].replace("/", "");
-                    
+                    runningContainersStartTimes.putIfAbsent(containerKey, System.currentTimeMillis());
+
+                    long runningTime = System.currentTimeMillis() - runningContainersStartTimes.get(containerKey);
+                    String containerName = c.name();
+
                     // Neu container nam trong danh sach Auto-Heal, reset canh bao ngay de san sang cuu tiep neu sap lai
                     // Neu khong trong Auto-Heal, chi reset khi da chay on dinh lien tuc tren 5 phut (tranh spam crash loop)
-                    if (autoHealService.isAllowed(containerName) || runningTime > 5 * 60 * 1000) {
-                        alertedContainers.remove(containerId);
+                    if (autoHealService.isAllowed(c.owner(), containerName) || runningTime > 5 * 60 * 1000) {
+                        alertedContainers.remove(containerKey);
                     }
                 }
             }
             // Don dep thong tin thoi gian cua cac container da tat
-            runningContainersStartTimes.keySet().removeIf(id -> !currentRunningIds.contains(id));
+            runningContainersStartTimes.keySet().removeIf(key -> !currentRunningKeys.contains(key));
 
             // Lay danh sach cac container bi sap (exited)
-            List<Container> crashedContainers = allContainers.stream()
+            List<ContainerInfoDto> crashedContainers = allContainers.stream()
                     .filter(c -> {
-                        String state = c.getState();
+                        String state = c.state();
                         return state != null && state.equalsIgnoreCase("exited");
                     })
                     .collect(Collectors.toList());
@@ -159,40 +159,41 @@ public class MonitoringTask {
             if (!crashedContainers.isEmpty()) {
                 StringBuilder alertMsg = new StringBuilder();
                 boolean hasNewAlert = false;
-                
-                for (Container c : crashedContainers) {
-                    String containerId = c.getId();
-                    
+
+                for (ContainerInfoDto c : crashedContainers) {
+                    String containerKey = c.containerKey();
+
                     // Neu container nay da duoc canh bao va van o trang thai sap, bo qua khong gui lai
-                    if (alertedContainers.contains(containerId)) {
+                    if (alertedContainers.contains(containerKey)) {
                         continue;
                     }
-                    
-                    String containerName = c.getNames()[0].replace("/", "");
-                    
+
+                    String containerName = c.name();
+
                     if (!hasNewAlert) {
                         alertMsg.append("[ALERT] Phat hien container bi sap:\n");
                         hasNewAlert = true;
                     }
-                    
-                    alertMsg.append("- Ten: ").append(containerName).append("\n");
-                    
+
+                    alertMsg.append("- Ten: ").append(containerName)
+                            .append(" [").append(c.owner()).append("]\n");
+
                     // Kiem tra xem container co nam trong danh sach duoc phep cuu khong
-                    if (autoHealService.isAllowed(containerName)) {
+                    if (autoHealService.isAllowed(c.owner(), containerName)) {
                         try {
-                            dockerService.startContainer(containerId);
+                            dockerService.startContainer(c.id(), c.owner());
                             alertMsg.append("  -> [SUCCESS] Da tu dong cuu song!\n");
                             // Khong dua vao alertedContainers de neu sap tiep o chu ky sau van se canh bao & tu dong cuu tiep
                         } catch (Exception e) {
                             alertMsg.append("  -> [FAILED] Khong the khoi dong lai: ").append(e.getMessage()).append("\n");
-                            alertedContainers.add(containerId); // Luu de tranh lap lai hanh dong loi lien tuc
+                            alertedContainers.add(containerKey); // Luu de tranh lap lai hanh dong loi lien tuc
                         }
                     } else {
                         alertMsg.append("  -> [SKIPPED] Container khong nam trong danh sach Auto-Heal.\n");
-                        alertedContainers.add(containerId); // Luu lai de tranh spam thong bao cho container tat chu dong
+                        alertedContainers.add(containerKey); // Luu lai de tranh spam thong bao cho container tat chu dong
                     }
                 }
-                
+
                 if (hasNewAlert) {
                     discordService.sendAlert(alertMsg.toString());
                 }

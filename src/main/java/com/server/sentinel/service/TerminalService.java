@@ -1,9 +1,5 @@
 package com.server.sentinel.service;
 
-import com.github.dockerjava.api.DockerClient;
-import com.github.dockerjava.api.command.ExecCreateCmdResponse;
-import com.github.dockerjava.api.async.ResultCallback;
-import com.github.dockerjava.api.model.Frame;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
@@ -15,13 +11,17 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class TerminalService {
 
-    private final DockerClient dockerClient;
+    private final DockerService dockerService;
 
-    public TerminalService(DockerClient dockerClient) {
-        this.dockerClient = dockerClient;
+    public TerminalService(DockerService dockerService) {
+        this.dockerService = dockerService;
     }
 
     public Map<String, Object> executeCommand(String command, String target, String containerId) {
+        return executeCommand(command, target, containerId, null);
+    }
+
+    public Map<String, Object> executeCommand(String command, String target, String containerId, String owner) {
         Map<String, Object> result = new HashMap<>();
         if (command == null || command.trim().isEmpty()) {
             result.put("status", "error");
@@ -34,7 +34,7 @@ public class TerminalService {
         command = command.trim();
 
         if ("container".equalsIgnoreCase(target) && containerId != null && !containerId.trim().isEmpty()) {
-            return executeInContainer(containerId, command);
+            return dockerService.execInContainer(containerId, owner, command);
         } else {
             return executeOnHost(command);
         }
@@ -87,47 +87,6 @@ public class TerminalService {
             result.put("status", "error");
             result.put("message", e.getMessage());
             result.put("output", "Execution error: " + e.getMessage());
-            result.put("exitCode", -1);
-            return result;
-        }
-    }
-
-    private Map<String, Object> executeInContainer(String containerId, String command) {
-        Map<String, Object> result = new HashMap<>();
-        final StringBuilder output = new StringBuilder();
-
-        try {
-            ExecCreateCmdResponse execCreate = dockerClient.execCreateCmd(containerId)
-                    .withAttachStdout(true)
-                    .withAttachStderr(true)
-                    .withCmd("/bin/sh", "-c", command)
-                    .exec();
-
-            boolean finished = dockerClient.execStartCmd(execCreate.getId())
-                    .exec(new ResultCallback.Adapter<Frame>() {
-                        @Override
-                        public void onNext(Frame item) {
-                            output.append(new String(item.getPayload()));
-                        }
-                    })
-                    .awaitCompletion(15, TimeUnit.SECONDS);
-
-            if (!finished) {
-                result.put("status", "timeout");
-                result.put("message", "Container command timed out after 15 seconds");
-                result.put("output", output.toString() + "\n... [Execution timed out] ...");
-                result.put("exitCode", 124);
-                return result;
-            }
-
-            result.put("status", "success");
-            result.put("output", output.toString());
-            result.put("exitCode", 0);
-            return result;
-        } catch (Exception e) {
-            result.put("status", "error");
-            result.put("message", e.getMessage());
-            result.put("output", "Container exec error: " + e.getMessage());
             result.put("exitCode", -1);
             return result;
         }

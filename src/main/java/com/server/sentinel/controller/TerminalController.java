@@ -21,7 +21,8 @@ public class TerminalController {
         String command = payload.get("command");
         String target = payload.getOrDefault("target", "host");
         String containerId = payload.get("containerId");
+        String owner = payload.get("owner");
 
-        return terminalService.executeCommand(command, target, containerId);
+        return terminalService.executeCommand(command, target, containerId, owner);
     }
 }

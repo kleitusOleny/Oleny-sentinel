@@ -18,6 +18,11 @@
 		state?: string;
 		Status?: string;
 		status?: string;
+		owner?: string;
+		dockerContext?: string;
+		socketPath?: string;
+		rootless?: boolean;
+		containerKey?: string;
 	}
 
 	interface ShortcutItem {
@@ -55,10 +60,10 @@
 		copySuccess?: Record<string, boolean>;
 		apiBase?: string;
 		onnavigateTab: (tab: string) => void;
-		onaction?: (id: string, action: 'start' | 'stop' | 'restart') => void;
-		ontoggleAutoHeal?: (name: string) => void;
-		onopenLogs?: (id: string, name: string) => void;
-		oncopy?: (text: string, id: string) => void;
+		onaction?: (id: string, action: 'start' | 'stop' | 'restart' | 'remove', owner?: string) => void;
+		ontoggleAutoHeal?: (name: string, owner?: string) => void;
+		onopenLogs?: (id: string, name: string, owner?: string) => void;
+		oncopy?: (text: string, key: string) => void;
 		onopenFilePreview?: (item: { name: string; path: string; size: number }) => void;
 		ondownloadFile?: (item: any) => void;
 		onnavigateFiles?: (query?: string, path?: string) => void;
@@ -260,7 +265,8 @@
 		return containers.filter((c) => {
 			const name = (c.Names?.[0] || c.name || '').toLowerCase();
 			const image = (c.Image || c.image || '').toLowerCase();
-			return name.includes(q) || image.includes(q);
+			const owner = (c.owner || c.dockerContext || 'system').toLowerCase();
+			return name.includes(q) || image.includes(q) || owner.includes(q);
 		});
 	});
 

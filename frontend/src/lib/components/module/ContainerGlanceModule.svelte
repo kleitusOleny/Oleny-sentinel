@@ -12,6 +12,22 @@
 	let stoppedCount = $derived(
 		containers.filter((c) => (c.State || c.state) !== 'running').length
 	);
+
+	let ownerBreakdown = $derived.by(() => {
+		const map = new Map<string, { running: number; total: number }>();
+		for (const c of containers) {
+			const owner = c.owner || c.dockerContext || 'system';
+			const entry = map.get(owner) || { running: 0, total: 0 };
+			entry.total++;
+			if ((c.State || c.state) === 'running') entry.running++;
+			map.set(owner, entry);
+		}
+		return Array.from(map.entries()).sort((a, b) => {
+			if (a[0] === 'system') return -1;
+			if (b[0] === 'system') return 1;
+			return a[0].localeCompare(b[0]);
+		});
+	});
 </script>
 
 <div class="space-y-3">
@@ -36,6 +52,17 @@
 			{stoppedCount}
 		</span>
 	</div>
+
+	<!-- Per-owner breakdown when multiple Docker contexts exist -->
+	{#if ownerBreakdown.length > 1}
+		<div class="flex flex-wrap gap-1.5 pt-1">
+			{#each ownerBreakdown as [owner, stats]}
+				<span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border {owner !== 'system' ? 'bg-amber-500/10 text-amber-300 border-amber-500/30' : 'bg-sky-500/10 text-sky-300 border-sky-500/30'}">
+					{owner}: {stats.running}/{stats.total}
+				</span>
+			{/each}
+		</div>
+	{/if}
 
 	{#if onnavigate}
 		<button

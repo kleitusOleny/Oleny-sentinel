@@ -1,6 +1,6 @@
 package com.server.sentinel.service;
 
-import com.github.dockerjava.api.model.Container;
+import com.server.sentinel.model.ContainerInfoDto;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import net.dv8tion.jda.api.JDA;
@@ -66,10 +66,12 @@ public class DiscordBotService extends ListenerAdapter {
                 Commands.slash("containers", "Liet ke danh sach cac Docker container"),
                 Commands.slash("action", "Dieu khien trang thai hoat dong cua Docker container")
                     .addOption(OptionType.STRING, "id", "ID hoac Ten cua container", true)
-                    .addOption(OptionType.STRING, "action", "Hanh dong (start/stop/restart)", true),
+                    .addOption(OptionType.STRING, "action", "Hanh dong (start/stop/restart)", true)
+                    .addOption(OptionType.STRING, "owner", "Docker context/owner (vi du: system, sideadmin)", false),
                 Commands.slash("logs", "Doc nhat ky logs cua container")
                     .addOption(OptionType.STRING, "id", "ID hoac Ten cua container", true)
                     .addOption(OptionType.INTEGER, "lines", "So dong logs (mac dinh 50)", false)
+                    .addOption(OptionType.STRING, "owner", "Docker context/owner (vi du: system, sideadmin)", false)
             ).queue();
             
             isBotRunning = true;
@@ -174,22 +176,24 @@ public class DiscordBotService extends ListenerAdapter {
         else if ("containers".equals(commandName)) {
             event.deferReply().queue();
             try {
-                List<Container> list = dockerService.getAllContainers();
+                List<ContainerInfoDto> list = dockerService.getAllContainers();
                 if (list.isEmpty()) {
                     event.getHook().sendMessage("Khong co container nao tren he thong.").queue();
                     return;
                 }
 
                 StringBuilder sb = new StringBuilder("**Danh sach Docker Container:**\n```\n");
-                sb.append(String.format("%-25s %-12s %-25s\n", "TEN", "TRANG THAI", "STATUS"));
-                sb.append("----------------------------------------------------------------\n");
-                for (Container c : list) {
-                    String name = c.getNames().length > 0 ? c.getNames()[0].replace("/", "") : "unknown";
-                    if (name.length() > 24) name = name.substring(0, 21) + "...";
-                    String state = c.getState() != null ? c.getState() : "";
-                    String status = c.getStatus() != null ? c.getStatus() : "";
-                    if (status.length() > 24) status = status.substring(0, 24);
-                    sb.append(String.format("%-25s %-12s %-25s\n", name, state, status));
+                sb.append(String.format("%-12s %-22s %-10s %-20s\n", "OWNER", "TEN", "TRANG THAI", "STATUS"));
+                sb.append("--------------------------------------------------------------------\n");
+                for (ContainerInfoDto c : list) {
+                    String owner = c.owner() != null ? c.owner() : "system";
+                    if (owner.length() > 11) owner = owner.substring(0, 11);
+                    String name = c.name() != null ? c.name() : "unknown";
+                    if (name.length() > 21) name = name.substring(0, 18) + "...";
+                    String state = c.state() != null ? c.state() : "";
+                    String status = c.status() != null ? c.status() : "";
+                    if (status.length() > 19) status = status.substring(0, 19);
+                    sb.append(String.format("%-12s %-22s %-10s %-20s\n", owner, name, state, status));
                 }
                 sb.append("```");
                 event.getHook().sendMessage(sb.toString()).queue();
@@ -204,6 +208,7 @@ public class DiscordBotService extends ListenerAdapter {
             try {
                 String containerId = event.getOption("id", OptionMapping::getAsString);
                 String action = event.getOption("action", OptionMapping::getAsString);
+                String owner = event.getOption("owner", OptionMapping::getAsString);
 
                 if (containerId == null || action == null) {
                     event.getHook().sendMessage("Thieu tham so id hoac action.").queue();
@@ -217,11 +222,11 @@ public class DiscordBotService extends ListenerAdapter {
                 }
 
                 if (action.equals("start")) {
-                    dockerService.startContainer(containerId);
+                    dockerService.startContainer(containerId, owner);
                 } else if (action.equals("stop")) {
-                    dockerService.stopContainer(containerId);
+                    dockerService.stopContainer(containerId, owner);
                 } else {
-                    dockerService.restartContainer(containerId);
+                    dockerService.restartContainer(containerId, owner);
                 }
 
                 event.getHook().sendMessage("Thuc thi hanh dong `" + action + "` cho container `" + containerId + "` thanh cong!").queue();
@@ -236,13 +241,14 @@ public class DiscordBotService extends ListenerAdapter {
             try {
                 String containerId = event.getOption("id", OptionMapping::getAsString);
                 int lines = event.getOption("lines", 50, OptionMapping::getAsInt);
+                String owner = event.getOption("owner", OptionMapping::getAsString);
 
                 if (containerId == null) {
                     event.getHook().sendMessage("Thieu tham so container ID.").queue();
                     return;
                 }
 
-                String logs = dockerService.getContainerLogs(containerId, lines);
+                String logs = dockerService.getContainerLogs(containerId, owner, lines);
                 if (logs.length() > 1900) {
                     logs = logs.substring(logs.length() - 1900);
                 }

@@ -90,12 +90,14 @@ async function handleRequest(req) {
           },
           {
             name: 'manage_container',
-            description: 'Điều khiển trạng thái container (Khởi động, Dừng, Khởi động lại).',
+            description: 'Điều khiển trạng thái container (Khởi động, Dừng, Khởi động lại, Xóa).',
             inputSchema: {
               type: 'object',
               properties: {
                 containerId: { type: 'string', description: 'ID của container' },
-                action: { type: 'string', enum: ['start', 'stop', 'restart'], description: 'Hành động thực thi' }
+                action: { type: 'string', enum: ['start', 'stop', 'restart', 'remove'], description: 'Hành động thực thi' },
+                owner: { type: 'string', description: 'Docker context/owner (ví dụ: system, sideadmin)' },
+                force: { type: 'boolean', default: false, description: 'Ép xóa container đang chạy (chỉ dùng với action=remove)' }
               },
               required: ['containerId', 'action']
             }
@@ -107,7 +109,8 @@ async function handleRequest(req) {
               type: 'object',
               properties: {
                 containerId: { type: 'string', description: 'ID của container' },
-                lines: { type: 'number', default: 100, description: 'Số dòng log cần tải' }
+                lines: { type: 'number', default: 100, description: 'Số dòng log cần tải' },
+                owner: { type: 'string', description: 'Docker context/owner (ví dụ: system, sideadmin)' }
               },
               required: ['containerId']
             }
@@ -118,7 +121,8 @@ async function handleRequest(req) {
             inputSchema: {
               type: 'object',
               properties: {
-                containerName: { type: 'string', description: 'Tên của container' }
+                containerName: { type: 'string', description: 'Tên của container' },
+                owner: { type: 'string', description: 'Docker context/owner (ví dụ: system, sideadmin)' }
               },
               required: ['containerName']
             }
@@ -157,22 +161,39 @@ async function handleRequest(req) {
           names: c.Names || c.names,
           image: c.Image || c.image,
           state: c.State || c.state,
-          status: c.Status || c.status
+          status: c.Status || c.status,
+          owner: c.owner || c.dockerContext || 'system',
+          dockerContext: c.dockerContext || c.owner || 'system',
+          socketPath: c.socketPath || '',
+          rootless: Boolean(c.rootless),
+          containerKey: c.containerKey || `${c.owner || 'system'}:${c.Id || c.id}`
         })), null, 2);
       } else if (name === 'manage_container') {
-        const { containerId, action } = args;
-        const res = await fetchAPI(`/containers/${containerId}/${action}`, { method: 'POST' });
-        resultText = JSON.stringify(res, null, 2);
+        const { containerId, action, owner, force = false } = args;
+        const params = new URLSearchParams();
+        if (owner) params.set('owner', owner);
+        if (action === 'remove') {
+          if (force) params.set('force', 'true');
+          const qs = params.toString() ? `?${params.toString()}` : '';
+          const res = await fetchAPI(`/containers/${containerId}${qs}`, { method: 'DELETE' });
+          resultText = JSON.stringify(res, null, 2);
+        } else {
+          const qs = params.toString() ? `?${params.toString()}` : '';
+          const res = await fetchAPI(`/containers/${containerId}/${action}${qs}`, { method: 'POST' });
+          resultText = JSON.stringify(res, null, 2);
+        }
       } else if (name === 'get_container_logs') {
-        const { containerId, lines = 100 } = args;
-        const logs = await fetchAPI(`/containers/${containerId}/logs?lines=${lines}`);
+        const { containerId, lines = 100, owner } = args;
+        const params = new URLSearchParams({ lines: String(lines) });
+        if (owner) params.set('owner', owner);
+        const logs = await fetchAPI(`/containers/${containerId}/logs?${params.toString()}`);
         resultText = logs.logs || 'Không có logs.';
       } else if (name === 'toggle_auto_heal') {
-        const { containerName } = args;
+        const { containerName, owner } = args;
         const res = await fetchAPI('/auto-heal/whitelist/toggle', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: containerName })
+          body: JSON.stringify({ name: containerName, owner })
         });
         resultText = JSON.stringify(res, null, 2);
       } else if (name === 'update_settings') {
